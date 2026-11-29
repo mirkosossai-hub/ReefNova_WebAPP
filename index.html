@@ -580,7 +580,7 @@ async function openCompare(idA,idB,pend){
   const days=Math.round((day0(b.ts)-day0(a.ts))/DAY);
   let T=Object.assign({x:0,y:0,s:1,r:0},b.align||{}), alignOn=false, T0=null;
   o.innerHTML=`<div class="top"><div style="flex:1"><b>${pend?L('Nuova foto','New photo'):'Prima e dopo'}</b><div class="small" style="color:#bbb">${fdate(a.ts,true)} → ${fdate(b.ts,true)} · ${days} giorni</div></div><button class="btn sm sec" id="cmpAl">✥ ${L('Allinea','Align')}</button><button class="btn sm sec" id="ovX">✕</button></div>
-    <div class="stage"><div class="cmp" id="cmpBox"><img src="${ua}" alt=""><div class="bw" id="cmpBW"><img class="b" id="cmpB" src="${ub}" alt=""></div><div class="line" id="cmpLine"></div>
+    <div class="stage" id="cmpSt" style="overflow:hidden"><div class="cmp" id="cmpBox"><img id="cmpA0" src="${ua}" alt="" style="width:100%;height:100%;max-height:none;object-fit:cover"><div class="bw" id="cmpBW"><img class="b" id="cmpB" src="${ub}" alt=""></div><div class="line" id="cmpLine"></div>
       <span class="lbl" style="left:6px">${fdate(a.ts)}</span><span class="lbl" style="right:6px">${pend?L('nuova','new'):fdate(b.ts)}</span></div></div>
     <div id="cmpN"><input type="range" id="cmpR" min="0" max="100" value="50" style="margin-top:12px;accent-color:#2ec4d6;width:100%">
     <div class="small" style="color:#bbb;text-align:center;margin-top:4px">Trascina per scoprire la foto più recente</div></div>
@@ -592,6 +592,11 @@ async function openCompare(idA,idB,pend){
       <div class="small" style="color:#bbb;text-align:center;margin-top:6px">${L('Se chiudi senza salvare, la foto viene scartata','If you close without saving, the photo is discarded')}</div></div>`:''}`;
   const box=document.getElementById('cmpBox'), BW=document.getElementById('cmpBW'), B=document.getElementById('cmpB'), R=document.getElementById('cmpR'), line=document.getElementById('cmpLine');
   let split=50;
+  // la foto si adatta allo spazio libero (anche quando si apre la tastiera)
+  const A0=document.getElementById('cmpA0'), st=document.getElementById('cmpSt');
+  const fitC=()=>{ if(!document.getElementById('cmpBox')){ removeEventListener('resize',fitC); return } const ar=(A0.naturalWidth||4)/(A0.naturalHeight||3), r=st.getBoundingClientRect(); let w=r.width, h=w/ar; if(h>r.height){ h=r.height; w=h*ar } box.style.width=Math.max(0,w)+'px'; box.style.height=Math.max(0,h)+'px' };
+  A0.complete?fitC():A0.onload=fitC; addEventListener('resize',fitC); if(window.visualViewport) visualViewport.addEventListener('resize',fitC);
+  const ni=document.getElementById('cmpNote'); if(ni){ ni.onfocus=()=>setTimeout(fitC,350); ni.onblur=()=>setTimeout(fitC,350) }
   const apply=()=>{ B.style.transform=`translate(${T.x}%,${T.y}%) rotate(${T.r}deg) scale(${T.s})`;
     BW.style.clipPath=alignOn?'none':`inset(0 0 0 ${split}%)`; B.style.opacity=alignOn?.5:1; line.style.display=alignOn?'none':''; line.style.left=split+'%' };
   apply(); R.oninput=e=>{ split=+e.target.value; apply() };
@@ -1423,7 +1428,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.15.8';
+const APP_VERSION='1.15.9';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
