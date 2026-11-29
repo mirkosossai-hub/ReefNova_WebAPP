@@ -64,7 +64,7 @@ select.px{display:none}
 .back{display:flex;align-items:center;gap:8px;margin:6px 0 2px}
 .back button{background:none;border:0;color:var(--acc);font:inherit;font-size:15px;padding:6px 0}
 .back h1{font-size:18px;margin:0 0 0 auto;font-weight:700}
-.bub{padding:10px 12px;border-radius:14px;margin:8px 0;max-width:88%;font-size:14.5px;line-height:1.5;word-wrap:break-word}.bub p{margin:4px 0}.bub ul{margin:4px 0;padding-left:18px}.bub.me{background:var(--acc);color:#04222a;margin-left:auto;border-bottom-right-radius:4px;white-space:pre-wrap}.bub.ai{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}.tchip{font-size:11px;color:var(--mut);margin:2px 0 2px 4px}
+.bub{padding:10px 12px;border-radius:14px;margin:8px 0;max-width:88%;font-size:14.5px;line-height:1.5;word-wrap:break-word}.bub p{margin:4px 0}.bub ul{margin:4px 0;padding-left:18px}.bub.me{background:var(--acc);color:#04222a;margin-left:auto;border-bottom-right-radius:4px;white-space:pre-wrap}.bub.ai{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}.tchip{font-size:11px;color:var(--mut);margin:2px 0 2px 4px}.vote{display:flex;gap:6px;margin:-4px 0 6px 4px}.vote button{background:none;border:1px solid var(--line);border-radius:14px;padding:2px 9px;font-size:14px;opacity:.55;cursor:pointer}.vote button.on{opacity:1;border-color:var(--acc);background:rgba(61,212,224,.12)}
 .guide{font-size:15px;line-height:1.55}.guide p{margin:8px 0}.guide ul,.guide ol{margin:6px 0;padding-left:20px}.guide li{margin:5px 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
 .card h2{font-size:14px;margin:0 0 10px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.6px;display:flex;align-items:center;gap:8px}
@@ -502,7 +502,7 @@ function buildIcs(){
 }
 
 /* ---------- Foto (IndexedDB, solo su questo dispositivo) ---------- */
-S.photos=[]; let photoSel=null; // null = modalità normale, array = selezione per confronto
+S.photos=[]; let photoSel=null, shotPick=false; // null = modalità normale, array = selezione per confronto
 let _pdb=null;
 function pdb(){ if(_pdb) return _pdb; _pdb=new Promise((res,rej)=>{ try{ const r=indexedDB.open('reeflog-photos',1); r.onupgradeneeded=()=>r.result.createObjectStore('photos',{keyPath:'id'}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error) }catch(e){ rej(e) } }); return _pdb }
 async function ptx(mode,fn){ const db=await pdb(); return new Promise((res,rej)=>{ const tx=db.transaction('photos',mode); const st=tx.objectStore('photos'); const out=fn(st); tx.oncomplete=()=>res(out instanceof IDBRequest?out.result:out); tx.onerror=()=>rej(tx.error) }) }
@@ -526,8 +526,8 @@ function dayLabel(ts){ const si=startInfo(); if(!si) return ''; const d=Math.flo
 function vFoto(){
   const sel=photoSel;
   let h=`<div class="card"><h2>Foto della vasca <span class="tag">${S.photos.length}</span></h2>
-    <div class="row"><button class="btn" id="addPhoto">📷 Aggiungi foto</button>${S.photos.length>=2?`<button class="btn sec" id="cmpBtn">${sel?'Annulla confronto':'Confronta'}</button>`:''}</div>
-    ${sel?`<div class="small" style="margin-top:8px;color:var(--acc)">Tocca due foto da confrontare (${sel.length}/2)</div>`:''}
+    <div class="row"><button class="btn" id="addPhoto">📷 Aggiungi foto</button>${S.photos.length>=2?`<button class="btn sec" id="cmpBtn">${sel&&!shotPick?'Annulla confronto':'Confronta'}</button>`:''}${S.photos.length?`<button class="btn sec" id="shotBtn">${shotPick?L('Annulla','Cancel'):'📸 '+L('Scatta e confronta','Shoot and compare')}</button>`:''}</div>
+    ${shotPick?`<div class="small" style="margin-top:8px;color:var(--acc)">${L('Tocca la foto da rifare: comparirà in trasparenza sopra la fotocamera','Tap the photo to retake: it will appear see-through over the camera')}</div>`:sel?`<div class="small" style="margin-top:8px;color:var(--acc)">Tocca due foto da confrontare (${sel.length}/2)</div>`:''}
     <div class="small mut" style="margin-top:6px">Le foto restano su questo telefono (ridotte a 1600 px). Per salvarle altrove usa il backup con foto in Impostazioni.</div></div>`;
   if(!S.photos.length) return h+`<div class="card mut small">Ancora nessuna foto. Scattane una oggi: tra qualche settimana sarà bello confrontarla.</div>`;
   let lastM='';
@@ -541,7 +541,7 @@ function vFoto(){
 let ovUrls=[];
 function ovOpened(){ try{ if(!(history.state&&history.state.ov)) history.pushState({ov:1},'') }catch(e){} }
 function ovClose(){ if(history.state&&history.state.ov){ history.back() } else { closeOv(); render() } }
-function closeOv(){ const o=document.getElementById('ov'); o.classList.add('hide'); o.innerHTML=''; ovUrls.forEach(u=>URL.revokeObjectURL(u)); ovUrls=[]; document.body.style.overflow='' }
+function closeOv(){ camStop(); const o=document.getElementById('ov'); o.classList.add('hide'); o.innerHTML=''; ovUrls.forEach(u=>URL.revokeObjectURL(u)); ovUrls=[]; document.body.style.overflow='' }
 async function openViewer(id){
   const list=S.photos; let idx=list.findIndex(p=>p.id===id); if(idx<0) return;
   const o=document.getElementById('ov'); document.body.style.overflow='hidden';
@@ -567,7 +567,7 @@ async function openViewer(id){
   };
   o.classList.remove('hide'); ovOpened(); await show();
 }
-async function openCompare(idA,idB){
+async function openCompare(idA,idB,noteFor){
   let [a,b]=[S.photos.find(p=>p.id===idA),S.photos.find(p=>p.id===idB)]; if(!a||!b) return; if(a.ts>b.ts) [a,b]=[b,a];
   const [ra,rb]=await Promise.all([getPhoto(a.id),getPhoto(b.id)]);
   const ua=URL.createObjectURL(ra.blob), ub=URL.createObjectURL(rb.blob); ovUrls=[ua,ub];
@@ -577,12 +577,53 @@ async function openCompare(idA,idB){
     <div class="stage"><div class="cmp" id="cmpBox"><img src="${ua}" alt=""><img class="b" id="cmpB" src="${ub}" alt=""><div class="line" id="cmpLine"></div>
       <span class="lbl" style="left:6px">${fdate(a.ts)}</span><span class="lbl" style="right:6px">${fdate(b.ts)}</span></div></div>
     <input type="range" id="cmpR" min="0" max="100" value="50" style="margin-top:12px;accent-color:#2ec4d6">
-    <div class="small" style="color:#bbb;text-align:center;margin-top:4px">Trascina per scoprire la foto più recente</div>`;
+    <div class="small" style="color:#bbb;text-align:center;margin-top:4px">Trascina per scoprire la foto più recente</div>${noteFor?`<div class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="cmpNote" placeholder="${L('Nota della nuova foto (es. nuovo corallo, alga in calo…)','Note for the new photo (e.g. new coral, less algae…)')}" style="flex:1"><button class="btn sm" id="cmpNoteOk">${L('Salva','Save')}</button></div>`:''}`;
+  if(noteFor){ const ni=document.getElementById('cmpNote'), sv=async()=>{ const r=await getPhoto(noteFor); const t=ni.value.trim(); if(!r||r.note===t) return; r.note=t; await putPhoto(r); await loadPhotos(); toast(L('Nota salvata','Note saved')) }; ni.onchange=sv; document.getElementById('cmpNoteOk').onclick=()=>{ sv(); ni.blur() } }
   const set=v=>{ document.getElementById('cmpB').style.clipPath=`inset(0 0 0 ${v}%)`; document.getElementById('cmpLine').style.left=v+'%' };
   set(50); document.getElementById('cmpR').oninput=e=>set(e.target.value);
   const box=document.getElementById('cmpBox'); const drag=e=>{ const r=box.getBoundingClientRect(); const x=(e.touches?e.touches[0].clientX:e.clientX)-r.left; const v=Math.max(0,Math.min(100,100*x/r.width)); document.getElementById('cmpR').value=v; set(v) };
   box.ontouchmove=e=>{ e.preventDefault(); drag(e) }; box.onmousemove=e=>{ if(e.buttons) drag(e) };
   document.getElementById('ovX').onclick=ovClose;
+  o.classList.remove('hide'); ovOpened();
+}
+/* ---------- Scatta e confronta: fotocamera con la foto vecchia in trasparenza ---------- */
+let camStream=null;
+function camStop(){ if(camStream){ try{ camStream.getTracks().forEach(t=>t.stop()) }catch(e){} camStream=null } }
+async function openShot(refId){
+  const ref=S.photos.find(p=>p.id===refId); if(!ref) return;
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){ toast(L('Fotocamera non disponibile su questo dispositivo','Camera not available on this device')); return }
+  const rec=await getPhoto(ref.id); if(!rec||!rec.blob) return;
+  const ru=URL.createObjectURL(rec.blob); const rimg=await loadImg(ru).catch(()=>null); if(!rimg){ URL.revokeObjectURL(ru); return }
+  const ar=rimg.naturalWidth/rimg.naturalHeight;
+  try{ camStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}}}) }
+  catch(e){ URL.revokeObjectURL(ru); toast(e&&e.name==='NotAllowedError'?L('Consenti l\'accesso alla fotocamera per usare questa funzione','Allow camera access to use this feature'):L('Fotocamera non disponibile','Camera not available')); return }
+  ovUrls=[ru]; const o=document.getElementById('ov'); document.body.style.overflow='hidden';
+  let op=+(lsGet('reeflog.shotOp')||45);
+  o.innerHTML=`<div class="top"><div style="flex:1"><b>📸 ${L('Scatta e confronta','Shoot and compare')}</b><div class="small" style="color:#bbb">${L('Foto del','Photo of')} ${fdate(ref.ts,true)} · ${L('fai combaciare rocce e bordi','line up rocks and edges')}</div></div><button class="btn sm sec" id="ovX">✕</button></div>
+    <div class="stage" id="shStage"><div id="shBox" style="position:relative;overflow:hidden;border-radius:8px;background:#000;touch-action:none">
+      <video id="shV" autoplay playsinline muted style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>
+      <img id="shR" src="${ru}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;opacity:${op/100}">
+      <div id="shG" class="hide" style="position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(#fff5 1px,transparent 1px),linear-gradient(90deg,#fff5 1px,transparent 1px);background-size:33.333% 33.333%"></div></div>
+      <div id="shRot" class="hide" style="position:absolute;top:8px;left:50%;transform:translateX(-50%);background:#000a;color:#ffd98a;padding:6px 10px;border-radius:10px;font-size:13px;white-space:nowrap">↻ ${L('Ruota il telefono come nella foto','Rotate the phone as in the photo')}</div></div>
+    <div class="row" style="margin-top:10px;flex-wrap:nowrap;align-items:center"><span class="small" style="color:#bbb">${L('Trasparenza','Opacity')}</span><input type="range" id="shOp" min="0" max="90" value="${op}" style="flex:1;accent-color:#2ec4d6"><button class="btn sm sec" id="shGrid">#</button></div>
+    <div class="row" style="justify-content:center;margin-top:8px"><button id="shShot" aria-label="${L('Scatta','Shoot')}" style="width:68px;height:68px;border-radius:50%;border:4px solid #fff;background:#2ec4d6;box-shadow:0 0 0 3px #2ec4d655"></button></div>
+    <div class="small" style="color:#bbb;text-align:center;margin-top:6px">${L('Tieni premuto sull\'immagine per nascondere la foto vecchia','Press and hold the image to hide the old photo')}</div>`;
+  const v=document.getElementById('shV'), box=document.getElementById('shBox'), stage=document.getElementById('shStage'), R=document.getElementById('shR');
+  v.srcObject=camStream; try{ await v.play() }catch(e){}
+  const fit=()=>{ if(!document.getElementById('shBox')) { removeEventListener('resize',fit); return } const r=stage.getBoundingClientRect(); let w=r.width, h=w/ar; if(h>r.height){ h=r.height; w=h*ar } box.style.width=w+'px'; box.style.height=h+'px';
+    document.getElementById('shRot').classList.toggle('hide',!((ar>1.1&&innerHeight>innerWidth)||(ar<0.9&&innerWidth>innerHeight))) };
+  fit(); addEventListener('resize',fit); setTimeout(fit,300);
+  document.getElementById('shOp').oninput=e=>{ op=+e.target.value; R.style.opacity=op/100; lsSet('reeflog.shotOp',String(op)) };
+  document.getElementById('shGrid').onclick=()=>document.getElementById('shG').classList.toggle('hide');
+  box.onpointerdown=()=>{ R.style.opacity=0 }; box.onpointerup=box.onpointercancel=box.onpointerleave=()=>{ R.style.opacity=op/100 };
+  document.getElementById('ovX').onclick=ovClose;
+  document.getElementById('shShot').onclick=async e=>{ const btn=e.currentTarget; if(btn.disabled) return; const vw=v.videoWidth, vh=v.videoHeight; if(!vw||!vh){ toast(L('Fotocamera non pronta, riprova','Camera not ready, try again')); return }
+    btn.disabled=true; btn.style.opacity=.5;
+    let sw=vw, sh=vh; if(vw/vh>ar) sw=vh*ar; else sh=vw/ar; const sx=(vw-sw)/2, sy=(vh-sh)/2;
+    const sc=Math.min(1,1600/Math.max(sw,sh)), c=document.createElement('canvas'); c.width=Math.round(sw*sc); c.height=Math.round(sh*sc); c.getContext('2d').drawImage(v,sx,sy,sw,sh,0,0,c.width,c.height);
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.82)); const t=document.createElement('canvas'), ts2=Math.min(1,360/Math.max(c.width,c.height)); t.width=Math.round(c.width*ts2); t.height=Math.round(c.height*ts2); t.getContext('2d').drawImage(c,0,0,t.width,t.height);
+    const id=uid(); await putPhoto({id,ts:Date.now(),note:'',blob,thumb:t.toDataURL('image/jpeg',0.7)}); await loadPhotos();
+    camStop(); removeEventListener('resize',fit); toast(L('Foto salvata','Photo saved')); render(); openCompare(ref.id,id,id) };
   o.classList.remove('hide'); ovOpened();
 }
 async function photosForBackup(){ const out=[]; for(const m of allPhotoMetas()){ const r=await getPhoto(m.id); if(!r||!r.blob) continue;
@@ -597,7 +638,7 @@ async function photosForBackup(){ const out=[]; for(const m of allPhotoMetas()){
 async function switchTank(id){
   if(id===curTank()) return;
   lsSave(); try{ localStorage.setItem('reeflog.curTank',id) }catch(e){}
-  lsLoad(); await loadPhotos(); aiLoad(); lvEdit=null; editTest=null; editTask=null; doneOpen=null; photoSel=null;
+  lsLoad(); await loadPhotos(); aiLoad(); lvEdit=null; editTest=null; editTask=null; doneOpen=null; photoSel=null; shotPick=false;
   closeSheet(); render(); scheduleNotif(); toast(tankName(id));
 }
 function openTanks(){
@@ -656,12 +697,12 @@ function bindCatalog(){
 const FB_MAIL='reefnovaapp@gmail.com';
 let fbType='bug', fbFrom='home', fbText='';
 const FB_TYPES=[['bug','🐞',L('Problema','Problem')],['idea','💡',L('Idea','Idea')],['other','💬',L('Altro','Other')]];
-function fbSections(){ return [['home','Home'],['param',L('Parametri e grafici','Parameters and charts')],['vasca',L('Animali e foto','Livestock and photos')],['dosi',L('Dosaggio','Dosing')],['manut',L('Manutenzione e notifiche','Maintenance and notifications')],['osmosi',L('Osmosi','RO unit')],['diario',L('Diario','Log')],['scorte',L('Scorte','Stock')],['attrezzatura',L('Attrezzatura','Equipment')],['alimentazione',L('Alimentazione','Feeding')],['spese',L('Spese','Expenses')],['icp','ICP'],['ai',L('Assistente AI','AI assistant')],['pdf',L('Report PDF','PDF report')],['aiexp',L('Esporta per AI','Export for AI')],['sync',L('Backup e Drive','Backup and Drive')],['widget','Widget'],['impostazioni',L('Impostazioni','Settings')],['guida',L('Guida','Guide')],['altro',L('Altro / tutta l\'app','Other / whole app')]] }
+function fbSections(){ return [['home','Home'],['param',L('Parametri e grafici','Parameters and charts')],['vasca',L('Animali e foto','Livestock and photos')],['dosi',L('Dosaggio','Dosing')],['manut',L('Manutenzione e notifiche','Maintenance and notifications')],['osmosi',L('Osmosi','RO unit')],['diario',L('Diario','Log')],['scorte',L('Scorte','Stock')],['attrezzatura',L('Attrezzatura','Equipment')],['alimentazione',L('Alimentazione','Feeding')],['spese',L('Spese','Expenses')],['icp','ICP'],['ai',L('Assistente AI','AI assistant')],['pdf',L('Report PDF','PDF report')],['aiexp',L('Esporta per AI','Export for AI')],['badge',L('Badge per il forum','Forum badge')],['sync',L('Backup e Drive','Backup and Drive')],['widget','Widget'],['impostazioni',L('Impostazioni','Settings')],['guida',L('Guida','Guide')],['altro',L('Altro / tutta l\'app','Other / whole app')]] }
 function fbDevice(){ const u=navigator.userAgent||''; const m=/Android\s*([\d.]+)?;\s*([^;)]+)/.exec(u); return m?`Android ${m[1]||''}${m[2]&&!/^wv$/i.test(m[2].trim())?' · '+m[2].replace(/\s*Build\/.*$/,'').trim():''}`:(/iPhone|iPad/.test(u)?'iOS':/Windows/.test(u)?'Windows':/Mac OS/.test(u)?'Mac':/Linux/.test(u)?'Linux':'?') }
 function fbMail(){
   const t=FB_TYPES.find(x=>x[0]===fbType)||FB_TYPES[0], sec=(fbSections().find(x=>x[0]===fbFrom)||fbSections()[0])[1];
   const subject=`[ReefNova ${APP_VERSION}] ${t[1]} ${t[2]} · ${sec}`;
-  const body=`${fbText.trim()}\n\n${L('(Se serve, allega uno screenshot prima di inviare.)','(If useful, attach a screenshot before sending.)')}\n\n— ${L('Dati tecnici','Technical data')} —\n${L('Versione','Version')}: ReefNova ${APP_VERSION} · ${LOCAL_ONLY?L('app Android','Android app'):'web app'}\n${L('Dispositivo','Device')}: ${fbDevice()} · ${innerWidth}×${innerHeight}\n${L('Lingua','Language')}: ${LANG} · Pro: ${isPro()?L('sì','yes'):'no'}${aiCode()?' · '+L('codice tester','tester code')+': '+aiCode():''}\n${L('Sezione','Section')}: ${sec}\n${L('Dati','Data')}: ${tanks().length} ${tanks().length===1?L('vasca','tank'):L('vasche','tanks')} · ${S.tests.length} test · ${S.doses.length} ${L('dosi','doses')}\n${L('Data','Date')}: ${new Date().toLocaleString(LOC)}`;
+  const body=`${fbText.trim()}\n\n${L('(Se serve, allega uno screenshot prima di inviare.)','(If useful, attach a screenshot before sending.)')}\n\n— ${L('Dati tecnici','Technical data')} —\n${L('Versione','Version')}: ReefNova ${APP_VERSION} · ${LOCAL_ONLY?L('app Android','Android app'):'web app'}\n${L('Dispositivo','Device')}: ${fbDevice()} · ${innerWidth}×${innerHeight}\n${L('Lingua','Language')}: ${LANG} · Pro: ${isPro()?L('sì','yes'):'no'}${aiCode()?' · '+L('codice tester','tester code')+': '+aiCode():''}\n${L('Sezione','Section')}: ${sec}\n${L('Dati','Data')}: ${tanks().length} ${tanks().length===1?L('vasca','tank'):L('vasche','tanks')} · ${S.tests.length} test · ${S.doses.length} ${L('dosi','doses')}${(()=>{ const v=aiVotes(); return v.up||v.dn?` · AI 👍${v.up} 👎${v.dn}`:'' })()}\n${L('Data','Date')}: ${new Date().toLocaleString(LOC)}`;
   return {subject,body};
 }
 function vFeedback(){
@@ -744,6 +785,66 @@ function bindAIExp(){
   const sh=document.getElementById('axShare'); if(sh) sh.onclick=async()=>{ const text=val(), C=CAP(), SH=C&&((C.Plugins&&C.Plugins.Share)||(C.registerPlugin&&C.registerPlugin('Share')));
     try{ if(SH&&SH.share){ await SH.share({title:'ReefNova',text,dialogTitle:L('Condividi i dati della vasca','Share tank data')}); return } if(navigator.share){ await navigator.share({title:'ReefNova',text}); return } }catch(e){ if(e&&(e.name==='AbortError'||/cancel/i.test(e.message||''))) return }
     cp&&cp.onclick() };
+}
+/* ---------- Badge per la firma del forum ---------- */
+const SITE_URL=''; // indirizzo pubblico dell'app (es. pagina Google Play): se impostato, il badge BBCode lo collega
+let bdgVals=null, bdgShowAge=true;
+const BDG_ALL=['kh','ca','mg','no3','po4','den','temp'];
+function bdgSel(){ if(!bdgVals){ try{ bdgVals=JSON.parse(lsGet('reeflog.badge')||'null') }catch(e){} if(!Array.isArray(bdgVals)) bdgVals=['kh','ca','mg','no3','po4'] } return bdgVals }
+function bdgAge(){ const sd=S.settings.startDate; if(!sd) return ''; const st=day0(new Date(sd+'T00:00').getTime()); if(!isFinite(st)) return '';
+  const d=Math.floor((day0(Date.now())-st)/DAY); if(d<1) return ''; const mo=Math.floor(d/30.44), y=Math.floor(mo/12), m=mo%12;
+  if(y) return L(`attiva da ${y} ${y===1?'anno':'anni'}${m?` e ${m} ${m===1?'mese':'mesi'}`:''}`,`running for ${y} ${y===1?'year':'years'}${m?` ${m} ${m===1?'month':'months'}`:''}`);
+  if(mo) return L(`attiva da ${mo} ${mo===1?'mese':'mesi'}`,`running for ${mo} ${mo===1?'month':'months'}`);
+  return L(`attiva da ${d} ${d===1?'giorno':'giorni'}`,`running for ${d} ${d===1?'day':'days'}`) }
+function bdgMode(){ const m=dmode(); return m==='aio'?'All In One':m==='reactor'?L('reattore di calcio','calcium reactor'):'Balling' }
+function bdgData(){ const vals=[]; let last=0;
+  for(const p of bdgSel()){ const l=lastVal(p); if(!l) continue; last=Math.max(last,l.ts); vals.push({p,n:p==='no3'?'NO₃':p==='po4'?'PO₄':p==='den'?L('Dens.','SG'):p==='temp'?'T':p==='ca'?'Ca':p==='mg'?'Mg':P[p].n,v:fmt(l.v,P[p].d),u:p==='temp'?'°C':'',st:status(p,l.v)}) }
+  return {name:tx(tankName()),vol:vol(),age:bdgShowAge?bdgAge():'',mode:bdgMode(),vals,last} }
+function drawBadge(sc=1){
+  const D=bdgData(), W=600, H=110, c=document.createElement('canvas'); c.width=W*sc; c.height=H*sc; const g=c.getContext('2d'); g.scale(sc,sc); const F='system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+  const rr=(x,y,w,h,r)=>{ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath() };
+  const bg=g.createLinearGradient(0,0,W,H); bg.addColorStop(0,'#07131c'); bg.addColorStop(1,'#10303f'); rr(.5,.5,W-1,H-1,12); g.fillStyle=bg; g.fill(); g.strokeStyle='#1f4153'; g.lineWidth=1; g.stroke();
+  // logo: cerchio con stella "nova"
+  const cx=52, cy=55, gr=g.createRadialGradient(cx-8,cy-10,4,cx,cy,36); gr.addColorStop(0,'#5fe3ef'); gr.addColorStop(1,'#0e6f80'); g.beginPath(); g.arc(cx,cy,34,0,Math.PI*2); g.fillStyle=gr; g.fill();
+  g.fillStyle='#fff'; g.beginPath(); for(let i=0;i<8;i++){ const a=i*Math.PI/4-Math.PI/2, r=i%2?6:22; g.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r) } g.closePath(); g.fill();
+  g.beginPath(); g.arc(cx,cy,4,0,Math.PI*2); g.fillStyle='#2ec4d6'; g.fill();
+  const x0=100, fit=(t,max)=>{ while(t.length>3&&g.measureText(t).width>max) t=t.slice(0,-2)+'…'; return t };
+  g.textBaseline='alphabetic'; g.fillStyle='#e6f1f6'; g.font=`700 19px ${F}`; g.fillText(fit(`${D.name} · ${fmt(D.vol,0)} L`,370),x0,32);
+  g.fillStyle='#8aa7b6'; g.font=`13px ${F}`; g.fillText(fit([D.mode,D.age].filter(Boolean).join(' · '),370),x0,52);
+  g.textAlign='right'; g.fillStyle='#2ec4d6'; g.font=`700 14px ${F}`; g.fillText('ReefNova',W-14,24);
+  if(D.last){ g.fillStyle='#8aa7b6'; g.font=`11px ${F}`; g.fillText(new Date(D.last).toLocaleDateString(LOC,{day:'2-digit',month:'2-digit',year:'2-digit'}),W-14,40) } g.textAlign='left';
+  let x=x0; const COL={'s-ok':'#3fcf8e','s-warn':'#f4b942','s-bad':'#ef5d5d'};
+  for(const v of D.vals){ g.font=`12px ${F}`; const a=v.n+' ', aw=g.measureText(a).width; g.font=`700 13px ${F}`; const b=v.v+v.u, bw=g.measureText(b).width, w=aw+bw+26;
+    if(x+w>W-10) break; rr(x,68,w,26,13); g.fillStyle='#14303f'; g.fill(); g.strokeStyle='#1f4153'; g.stroke();
+    g.beginPath(); g.arc(x+11,81,3.5,0,Math.PI*2); g.fillStyle=COL[v.st]||'#8aa7b6'; g.fill();
+    g.fillStyle='#8aa7b6'; g.font=`12px ${F}`; g.fillText(a,x+19,85.5); g.fillStyle='#e6f1f6'; g.font=`700 13px ${F}`; g.fillText(b,x+19+aw,85.5); x+=w+6 }
+  if(!D.vals.length){ g.fillStyle='#8aa7b6'; g.font=`italic 12px ${F}`; g.fillText(L('Nessun test ancora registrato','No tests logged yet'),x0,86) }
+  return c }
+function bdgBB(){ const D=bdgData(), sub=s=>s.replace('NO₃','NO3').replace('PO₄','PO4');
+  const vals=D.vals.map(v=>`${sub(v.n)} [b]${v.v}${v.u}[/b]`).join(' · ');
+  const brand=SITE_URL?`[url=${SITE_URL}]ReefNova[/url]`:'ReefNova';
+  return `[b][color=#2ec4d6]${D.name}[/color][/b] · ${fmt(D.vol,0)} L · ${D.mode}${D.age?' · '+D.age:''}\n${vals?vals+(D.last?` [size=85](${new Date(D.last).toLocaleDateString(LOC)})[/size]`:'')+'\n':''}[size=85]${L('Gestita con','Managed with')} [b]${brand}[/b][/size]` }
+function vBadge(){
+  const sel=bdgSel();
+  return `<div class="card"><div class="small">${L('Un riquadro con i dati della vasca da mettere nella <b>firma del forum</b>: compare sotto ogni tuo messaggio. Si aggiorna quando lo rigeneri.','A box with your tank data for your <b>forum signature</b>: it appears under every post you write. It updates when you generate it again.')}</div>
+    <div style="margin:12px 0;overflow-x:auto"><img id="bdgImg" alt="badge" style="width:100%;max-width:600px;display:block;border-radius:12px"></div>
+    <div class="small mut" style="margin-bottom:6px">${L('Valori da mostrare','Values to show')}</div>
+    <div class="chips" data-noi18n>${BDG_ALL.map(p=>`<button class="chip ${sel.includes(p)?'on':''}" data-bdg="${p}">${P[p].n}</button>`).join('')}<button class="chip ${bdgShowAge?'on':''}" id="bdgAge">${L('Età della vasca','Tank age')}</button></div></div>
+  <div class="card"><h2>${L('1 · Testo per la firma (consigliato)','1 · Signature text (recommended)')}</h2>
+    <div class="small">${L('Va bene per Danireef e per tutti i forum con BBCode: copialo e incollalo in <b>Pannello di controllo → Profilo → Modifica firma</b>. Non serve caricare immagini.','Works on any forum with BBCode: copy it and paste it into your profile signature settings. No image upload needed.')}</div>
+    <textarea id="bdgBB" spellcheck="false" style="margin-top:8px;min-height:90px;font:12px/1.45 ui-monospace,Menlo,monospace" data-noi18n>${esc(bdgBB())}</textarea>
+    <button class="btn" id="bdgCopy" style="width:100%;margin-top:8px">📋 ${L('Copia il testo','Copy the text')}</button></div>
+  <div class="card"><h2>${L('2 · Immagine','2 · Image')}</h2>
+    <div class="small">${L('L\'immagine qui sopra (600×110). Per metterla nella firma va prima caricata su un sito di immagini (es. Imgur o Postimages); poi nella firma scrivi [img]indirizzo-immagine[/img]. Puoi anche usarla nei post o sui social.','The image above (600×110). To use it in a signature, first upload it to an image host (e.g. Imgur or Postimages), then write [img]image-address[/img] in your signature. You can also use it in posts or on social media.')}</div>
+    <button class="btn sec" id="bdgSave" style="width:100%;margin-top:8px">⬇ ${L('Salva / condividi l\'immagine','Save / share the image')}</button></div>`;
+}
+function bindBadge(){
+  const im=document.getElementById('bdgImg'); if(!im) return;
+  try{ im.src=drawBadge(2).toDataURL('image/png') }catch(e){}
+  document.querySelectorAll('[data-bdg]').forEach(b=>b.onclick=()=>{ const p=b.dataset.bdg, s=bdgSel(); bdgVals=s.includes(p)?s.filter(x=>x!==p):BDG_ALL.filter(x=>s.includes(x)||x===p); lsSet('reeflog.badge',JSON.stringify(bdgVals)); render() });
+  const ag=document.getElementById('bdgAge'); if(ag) ag.onclick=()=>{ bdgShowAge=!bdgShowAge; render() };
+  const cp=document.getElementById('bdgCopy'), box=document.getElementById('bdgBB'); if(cp) cp.onclick=async()=>{ try{ await navigator.clipboard.writeText(box.value); toast(L('Copiato: incollalo nella firma del forum','Copied: paste it into your forum signature')) }catch(e){ box.focus(); box.select(); try{ document.execCommand('copy'); toast(L('Copiato','Copied')) }catch(e2){} } };
+  const sv=document.getElementById('bdgSave'); if(sv) sv.onclick=()=>drawBadge().toBlob(async b=>{ if(!b) return; const r=await saveFile('reefnova-badge.png',b,'image/png'); if(r&&r!=='abort') toast(L('Immagine pronta','Image ready')) },'image/png');
 }
 /* ---------- Report PDF (gratuito, generato sul telefono) ---------- */
 let pdfDays=90, _pdfBusy=false;
@@ -1281,7 +1382,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.15.4';
+const APP_VERSION='1.15.7';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -1308,7 +1409,7 @@ aiLoad();
 // i blocchi di ragionamento ("thinking") valgono solo nel turno in cui nascono: nei turni successivi vanno tolti
 function noThink(m){ if(m.role!=='assistant'||!Array.isArray(m.content)) return m; const c=m.content.filter(b=>b.type!=='thinking'&&b.type!=='redacted_thinking'); return {role:m.role,content:c.length?c:[{type:'text',text:'…'}]} }
 function aiSave(){ // salva la conversazione senza le immagini (pesanti) e senza i blocchi di ragionamento
-  const light=AI.msgs.map(noThink).map(m=>({role:m.role,content:Array.isArray(m.content)?m.content.map(b=>b.type==='image'?{type:'text',text:'[foto allegata]'}:b):m.content}));
+  const light=AI.msgs.map(m=>Object.assign(noThink(m),m._vote?{_vote:m._vote}:{})).map(m=>({...(m._vote?{_vote:m._vote}:{}),role:m.role,content:Array.isArray(m.content)?m.content.map(b=>b.type==='image'?{type:'text',text:'[foto allegata]'}:b):m.content}));
   lsSet('reeflog.aichat'+aiSuffix(),JSON.stringify(light.slice(-40))); lsSet('reeflog.aidec'+aiSuffix(),JSON.stringify(AI.dec||{}));
 }
 
@@ -1448,6 +1549,33 @@ function mdLite(t){ // markdown essenziale → HTML sicuro
     if(l.trim()) h+=`<p>${l}</p>` }
   return h+(inUl?'</ul>':'');
 }
+function aiTurnEnd(i){ // ultimo messaggio dell'assistente di un turno, con testo, a turno concluso
+  const m=AI.msgs[i]; if(!m||m.role!=='assistant'||!Array.isArray(m.content)||!m.content.some(b=>b.type==='text'&&b.text.trim())) return false;
+  const n=AI.msgs[i+1]; if(!n) return !AI.busy; return n.role==='user'&&Array.isArray(n.content)&&!n.content.some(b=>b.type==='tool_result') }
+function aiTurnQA(i){ // domanda dell'utente e risposta completa del turno che finisce in i
+  let s=i; while(s>0&&!(AI.msgs[s].role==='user'&&!AI.msgs[s].content.some(b=>b.type==='tool_result'))) s--;
+  const q=AI.msgs[s].content.filter(b=>b.type==='text').map(b=>b.text).join('\n').replace('[foto allegata]',L('[foto allegata]','[photo attached]')).trim();
+  const img=AI.msgs[s].content.some(b=>b.type==='image')||/\[foto allegata\]/.test(q);
+  const a=[], tools=[]; for(let k=s+1;k<=i;k++){ const m=AI.msgs[k]; if(m.role!=='assistant') continue; for(const b of m.content){ if(b.type==='text'&&b.text.trim()) a.push(b.text.trim()); else if(b.type==='tool_use') tools.push(TOOL_LABEL[b.name]||b.name) } }
+  return {q:q||'(foto)',img,a:a.join('\n\n'),tools:[...new Set(tools)]} }
+function aiVotes(){ let up=0,dn=0; for(const m of AI.msgs){ if(m._vote===1) up++; else if(m._vote===-1) dn++ } return {up,dn} }
+function aiVoteMail(i,comment){
+  const qa=aiTurnQA(i), cut=(t,n)=>t.length>n?t.slice(0,n)+' […]':t;
+  const subject=`[ReefNova ${APP_VERSION}] 👎 ${L('Risposta AI','AI answer')}`;
+  const body=`${comment.trim()||L('(nessun commento)','(no comment)')}\n\n— ${L('Domanda','Question')} —\n${cut(qa.q,800)}${qa.img?'\n'+L('(con foto)','(with photo)'):''}\n\n— ${L('Risposta','Answer')} —\n${cut(qa.a,2500)}\n\n— ${L('Contesto','Context')} —\n${L('Dati consultati','Data looked up')}: ${qa.tools.join(', ')||L('nessuno','none')}\n${L('Vasca','Tank')}: ${vol()} L · ${S.settings.mode||''} · ${S.tests.length} test\n${L('Versione','Version')}: ReefNova ${APP_VERSION} · ${LOCAL_ONLY?L('app Android','Android app'):'web app'} · ${fbDevice()}${aiCode()?'\n'+L('Codice tester','Tester code')+': '+aiCode():''}\n${L('Data','Date')}: ${new Date().toLocaleString(LOC)}`;
+  return {subject,body} }
+function openVote(i){ const el=document.getElementById('sheet');
+  el.innerHTML=`<div class="pane"><div class="row" style="justify-content:space-between;margin-bottom:10px"><b>👎 ${L('Cosa non va nella risposta?','What is wrong with the answer?')}</b><button class="btn sm sec" id="vtX">✕</button></div>
+    <div class="chips" style="margin-bottom:8px" data-noi18n>${[L('Dato sbagliato','Wrong figure'),L('Dose o consiglio pericoloso','Dangerous dose or advice'),L('Troppo generica','Too generic'),L('Non ha letto i miei dati','Ignored my data')].map(t=>`<button class="chip" data-vq="${esc(t)}">${t}</button>`).join('')}</div>
+    <textarea id="vtIn" maxlength="300" rows="3" placeholder="${L('Es. il magnesio giusto è 1300, non 1500','E.g. the right magnesium is 1300, not 1500')}"></textarea>
+    <div class="small mut" style="margin:6px 0 10px">${L('Si apre la posta con domanda, risposta e versione dell\'app: controlla e premi Invia. Le foto non vengono allegate.','Your mail app opens with the question, answer and app version: check and tap Send. Photos are not attached.')}</div>
+    <div class="row"><button class="btn" id="vtSend" style="flex:1">✉️ ${L('Invia segnalazione','Send report')}</button><button class="btn sec" id="vtCopy">📋</button></div></div>`;
+  el.classList.remove('hide'); el.onclick=e=>{ if(e.target===el) closeSheet() }; document.getElementById('vtX').onclick=closeSheet;
+  const inp=document.getElementById('vtIn');
+  el.querySelectorAll('[data-vq]').forEach(b=>b.onclick=()=>{ inp.value=(inp.value.trim()?inp.value.trim()+' · ':'')+b.dataset.vq; inp.focus() });
+  document.getElementById('vtSend').onclick=()=>{ const m=aiVoteMail(i,inp.value); closeSheet(); location.href=`mailto:${FB_MAIL}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`; toast(L('Grazie! Si apre la posta: premi Invia','Thanks! Your mail app opens: tap Send')) };
+  document.getElementById('vtCopy').onclick=async()=>{ const m=aiVoteMail(i,inp.value), t=`${L('A','To')}: ${FB_MAIL}\n${L('Oggetto','Subject')}: ${m.subject}\n\n${m.body}`; try{ await navigator.clipboard.writeText(t); toast(L('Copiato: incollalo in una mail','Copied: paste it into an email')) }catch(e){ toast(FB_MAIL) } };
+}
 const TOOL_LABEL={get_tests:'test',get_consumption:'consumi',get_dosing_history:'storico dosi',get_events:'diario',get_tasks:'scadenze',get_livestock:'animali'};
 function vAI(){
   if(!isPro()) return `<div class="card" style="border-color:var(--acc)"><h2>✨ Assistente AI · Pro</h2>
@@ -1459,7 +1587,7 @@ function vAI(){
   if(!aiReady()) h+=`<div class="banner">Inserisci il codice di accesso in <a href="#" data-go="impostazioni" style="color:#ffd98a">Impostazioni → Assistente AI</a>.</div>`;
   h+=`<div id="aiLog">`;
   if(!AI.msgs.length) h+=`<div class="card small"><b>Cosa posso chiederti?</b><div class="chips" style="margin-top:8px">${['Come sta andando la mia vasca?','Analizza i consumi della triade','Perché il KH scende?','Cosa devo controllare questa settimana?'].map(q=>`<button class="chip" data-aiq="${esc(q)}">${q}</button>`).join('')}</div></div>`;
-  for(const m of AI.msgs){
+  for(let mi=0;mi<AI.msgs.length;mi++){ const m=AI.msgs[mi];
     if(!Array.isArray(m.content)) continue;
     if(m.role==='user'){ if(m.content.some(b=>b.type==='tool_result')) continue;
       const t=m.content.filter(b=>b.type==='text').map(b=>b.text).join('\n'); const img=m._img||(m.content.some(b=>b.type==='image')||/\[foto allegata\]/.test(t)?'ph':null);
@@ -1469,6 +1597,7 @@ function vAI(){
       else if(b.type==='tool_use'&&!AI_ACTIONS.has(b.name)) h+=`<div class="tchip">🔎 consultato: ${TOOL_LABEL[b.name]||b.name}</div>`;
       else if(b.type==='tool_use'){ const lbl=({add_note:'nota',add_task:'scadenza',set_dose:'nuova dose',add_test:'test'})[b.name], d=AI.dec[b.id]; h+=`<div class="tchip">${d===1?'✅ confermata':d===0?'❌ annullata':'✋ proposta'}: ${lbl}</div>` }
     }
+    if(m.role==='assistant'&&aiTurnEnd(mi)) h+=`<div class="vote" data-noi18n><button class="${m._vote===1?'on':''}" data-vote="${mi}" data-v="1" title="${L('Risposta utile','Helpful answer')}">👍</button><button class="${m._vote===-1?'on':''}" data-vote="${mi}" data-v="-1" title="${L('Risposta sbagliata','Wrong answer')}">👎</button></div>`;
   }
   if(AI.confirm) h+=`<div class="card" style="border-color:var(--warn)"><div class="small" style="margin-bottom:8px"><b>L'assistente propone di:</b><br>${aiActionText(AI.confirm.name,AI.confirm.input||{})}</div><div class="row"><button class="btn sm" id="aiYes">Conferma</button><button class="btn sm sec" id="aiNo">Annulla</button></div></div>`;
   if(AI.busy&&!AI.confirm) h+=`<div class="bub ai mut">${L('Sto analizzando…','Analyzing…')}</div>`;
@@ -1491,6 +1620,9 @@ function bindAI(){
   const inp=document.getElementById('aiIn'); if(inp){ inp.oninput=()=>{ AI.draft=inp.value; inp.style.height='auto'; inp.style.height=Math.min(120,inp.scrollHeight)+'px' };
     inp.onkeydown=e=>{ if(e.key==='Enter'&&!e.shiftKey&&!('ontouchstart' in window)){ e.preventDefault(); aiSend() } } }
   const sd=document.getElementById('aiSend'); if(sd) sd.onclick=()=>{ if(inp) AI.draft=inp.value; aiSend() };
+  app.querySelectorAll('[data-vote]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.vote, v=+b.dataset.v, m=AI.msgs[i]; if(!m) return;
+    if(m._vote===v){ delete m._vote; aiSave(); render(); return }
+    m._vote=v; aiSave(); render(); if(v===1) toast(L('Grazie! 👍','Thanks! 👍')); else openVote(i) });
   const nw=document.getElementById('aiNew'); if(nw) nw.onclick=()=>{ if(AI.busy) return; AI.msgs=[]; AI.dec={}; AI.error=''; aiSave(); render() };
   const at=document.getElementById('aiAttach'); if(at) at.onclick=()=>document.getElementById('aiPhotoIn').click();
   const ix=document.getElementById('aiImgX'); if(ix) ix.onclick=()=>{ AI.pendingImg=null; render() };
@@ -1654,7 +1786,7 @@ const GUIDE=[
  {id:'animali',i:'🐠',t:'Animali e coralli',b:`<p>In <b>Vasca → Animali e coralli</b> crei una scheda per ogni abitante, con foto, nome, specie, categoria, data di inserimento, provenienza, prezzo <b>totale</b> e quantità.</p>
   <p>Tocca una scheda per modificarla o segnarla come <b>Perso</b> o <b>Ceduto</b>: resta nello storico ma esce dal conteggio di chi è in vasca. In alto trovi il valore in vasca, la spesa totale e la spesa per categoria.</p>`},
  {id:'foto',i:'📷',t:'Foto dei progressi',b:`<p>Aggiungi le foto dal ＋ o da <b>Vasca → Foto</b>. Vengono ridotte per occupare poco spazio. Tocca una foto per vederla grande, scorri per passare alle altre, aggiungi una nota o correggi la data.</p>
-  <p><b>Prima vs ora</b> confronta la prima foto con l'ultima, <b>Confronta</b> due foto a scelta: trascina il cursore per scoprire la più recente.</p>
+  <p><b>Prima vs ora</b> confronta la prima foto con l'ultima, <b>Confronta</b> due foto a scelta: trascina il cursore per scoprire la più recente.</p>${L(`<p><b>📸 Scatta e confronta</b>: scegli una foto e si apre la fotocamera con quella foto in trasparenza sopra. Spostati finché rocce e bordi combaciano, poi scatta: la nuova foto viene salvata e si apre subito il confronto, dove puoi scrivere la nota della foto nuova. Con il cursore regoli la trasparenza, con <b>#</b> mostri una griglia, e tenendo premuto sull'immagine nascondi la foto vecchia. Per un confronto fedele scatta con lo stesso programma luci e alla stessa ora.</p>`,`<p><b>📸 Shoot and compare</b>: pick a photo and the camera opens with that photo see-through on top. Move until rocks and edges line up, then shoot: the new photo is saved and the comparison opens right away, where you can write a note for the new photo. The slider sets the opacity, <b>#</b> shows a grid, and pressing and holding the image hides the old photo. For a faithful comparison shoot with the same light program and at the same time of day.</p>`)}
   <p>Per confronti efficaci scatta sempre dallo stesso punto e con la stessa luce.</p>`},
  {id:'diario',i:'📓',t:'Diario',b:`<p>Il <b>Diario</b> raccoglie tutto ciò che succede in vasca: cambi d'acqua, dosi manuali, manutenzioni, inserimenti, letture TDS e note. Molte voci si creano da sole, per esempio quando premi "Fatto" o aggiungi un animale. Elimini una voce con 🗑 (due tocchi).</p>`},
  {id:'backup',i:'💾',t:'Backup e cambio telefono',b:`<p>I dati sono salvati <b>sul telefono</b>. Il modo più comodo per proteggerli è il <b>backup su Google Drive</b>, in <b>Menu → Backup</b>: premi <b>Collega Google Drive</b>, scegli il tuo account e da lì in poi l'app salva dati e foto una volta al giorno, se ci sono novità. Il backup finisce in una cartella nascosta del tuo Drive che vede solo ReefNova, quindi non ingombra i tuoi file.</p>
@@ -1666,7 +1798,7 @@ const GUIDE=[
   <li><b>Copia test in CSV</b> serve per usare i test in un foglio di calcolo.</li></ul>
   <p><b>Per cambiare telefono</b>: esporta dal vecchio e importa nel nuovo. <b>Non disinstallare l'app</b> senza un backup: la disinstallazione cancella i dati. Gli aggiornamenti dell'app invece li conservano.</p>`},
  {id:'ai',i:'✨',t:'Assistente AI (Pro)',b:`<p>L'assistente è una chat che <b>conosce la tua vasca</b>: legge test, consumi, dosi, cambi d'acqua, scadenze e animali, e risponde sui tuoi numeri. Lo apri da <b>Menu → Assistente AI</b>, dal riquadro del dosaggio in Home o da una foto aperta (<b>✨ Analizza</b>).</p>
-  <ul><li>Domande libere, per esempio "Perché il KH scende?" o "Posso inserire un nuovo corallo?".</li><li><b>Foto</b>: allega una foto con 📷 per un parere su alghe, cyano, dinoflagellati o coralli. Una foto non basta per una diagnosi certa.</li><li><b>Azioni</b>: l'assistente può proporre di aggiungere una nota, una scadenza, un test letto da una foto o una nuova dose. Non fa nulla senza il tuo <b>Conferma</b>.</li></ul>
+  <ul><li>Domande libere, per esempio "Perché il KH scende?" o "Posso inserire un nuovo corallo?".</li><li><b>Foto</b>: allega una foto con 📷 per un parere su alghe, cyano, dinoflagellati o coralli. Una foto non basta per una diagnosi certa.</li><li><b>Azioni</b>: l'assistente può proporre di aggiungere una nota, una scadenza, un test letto da una foto o una nuova dose. Non fa nulla senza il tuo <b>Conferma</b>.</li><li>${L('<b>👍 / 👎</b>: sotto ogni risposta. Con 👎 scegli cosa non va e si apre una mail per lo sviluppatore con domanda e risposta, così l\'assistente può essere corretto.','<b>👍 / 👎</b>: under every answer. With 👎 you pick what is wrong and an email for the developer opens with the question and answer, so the assistant can be corrected.')}</li></ul>
   <p><b>Altre funzioni Pro</b>: in Parametri → Nuovo test, <b>✨ Leggi da foto</b> compila il modulo dalla foto del display del checker, della provetta o di un referto (controlla sempre i valori prima di salvare). Nella scheda di un animale, <b>✨ Riconosci dalla foto</b> propone nome, specie e note di compatibilità. Il <b>report settimanale</b> si attiva in Impostazioni: ogni settimana, nel giorno scelto, all'apertura dell'app viene preparato un riepilogo che trovi in Home e in Menu.</p>
   <p><b>Per attivarlo</b> inserisci il <b>codice di accesso</b> in Impostazioni → Assistente AI e premi <b>Prova connessione</b>. Ogni codice ha un numero massimo di richieste al giorno; se lo raggiungi, l'assistente torna disponibile il giorno dopo.</p>
   <p>Le risposte possono contenere errori: verifica sempre prima di intervenire. È una funzione del piano Pro; quando la usi, i dati della vasca vengono inviati al fornitore dell'AI solo per elaborare la risposta.</p>`},
@@ -1688,6 +1820,7 @@ const GUIDE=[
   <p>Il PDF si crea sul telefono, senza inviare dati, e si condivide da Android: WhatsApp, email, Drive o un forum.</p>`},
  {id:'aiexp',i:'🤖',t:L('Esporta per AI','Export for AI'),b:L(`<p>In <b>Menu → Esporta per AI</b> l'app prepara un testo con i dati della vasca: ultimi valori con i range, storico dei test, consumi, dosaggio, cambi d'acqua, diario, alimentazione, animali e ultima analisi ICP. In cima ci sono le istruzioni per l'analisi.</p><p>Scegli il periodo, premi <b>📋 Copia</b> o <b>↗ Condividi</b> e incollalo in ChatGPT, Claude, Gemini o l'AI che preferisci; poi fai le tue domande. Prima di copiarlo puoi leggerlo e cancellare quello che non vuoi condividere.</p><p>È gratuito. Con il piano Pro l'assistente è dentro l'app: conosce già i dati e può registrare test, note e dosi.</p>`,`<p>In <b>Menu → Export for AI</b> the app prepares a text with your tank data: latest values with ranges, test history, consumption, dosing, water changes, log, feeding, livestock and the latest ICP analysis. At the top there are instructions for the analysis.</p><p>Choose the period, tap <b>📋 Copy</b> or <b>↗ Share</b> and paste it into ChatGPT, Claude, Gemini or the AI you prefer; then ask your questions. Before copying you can read it and delete anything you don't want to share.</p><p>It's free. With Pro the assistant is built into the app: it already knows your data and can log tests, notes and doses.</p>`)},
  {id:'feedback',i:'✉️',t:L('Segnalare un problema o un\'idea','Reporting a problem or an idea'),b:L(`<p>In <b>Menu → Segnala un problema o un'idea</b>, o con il pulsante in fondo alla Guida, scrivi allo sviluppatore senza cercare indirizzi.</p><ol><li>Scegli il tipo: <b>🐞 Problema</b>, <b>💡 Idea</b> o <b>💬 Altro</b>.</li><li>Controlla la sezione in <b>Dove</b>: è già quella da cui sei arrivato.</li><li>Scrivi cosa succede, cosa ti aspettavi e come si ripete. Per un'idea, descrivila.</li><li>Premi <b>✉️ Prepara la mail</b>: si apre la tua app di posta con il messaggio pronto. Se vuoi aggiungi uno screenshot, poi premi Invia.</li></ol><p>In fondo alla mail ci sono i dati tecnici (versione, telefono, lingua, codice tester): servono a capire e risolvere più in fretta. <b>I dati della vasca non vengono inviati</b>; per i problemi di calcolo puoi allegare tu il testo di <b>Menu → Esporta per AI</b>.</p><p>Se la posta non si apre, usa <b>📋 Copia il testo</b> e incollalo in una mail a <b>reefnovaapp@gmail.com</b>.</p>`,`<p>In <b>Menu → Report a problem or an idea</b>, or with the button at the bottom of the Guide, you write to the developer without looking up addresses.</p><ol><li>Choose the type: <b>🐞 Problem</b>, <b>💡 Idea</b> or <b>💬 Other</b>.</li><li>Check the section in <b>Where</b>: it's already the one you came from.</li><li>Write what happens, what you expected and how to repeat it. For an idea, describe it.</li><li>Tap <b>✉️ Prepare the email</b>: your mail app opens with the message ready. Add a screenshot if you like, then tap Send.</li></ol><p>At the bottom of the email there are technical details (version, phone, language, tester code): they help understand and fix things faster. <b>Your tank data is not sent</b>; for calculation problems you can attach the text from <b>Menu → Export for AI</b> yourself.</p><p>If mail doesn't open, use <b>📋 Copy the text</b> and paste it into an email to <b>reefnovaapp@gmail.com</b>.</p>`)},
+ {id:'badge',i:'🏷️',t:L('Badge per il forum','Forum badge'),b:L(`<p>In <b>Menu → Badge per il forum</b> l'app prepara un riquadro con i dati della vasca da mettere nella <b>firma</b> del forum, così compare sotto ogni tuo messaggio: nome, litri, metodo (Balling, All In One o reattore), da quanto è attiva e gli ultimi valori con il pallino verde, giallo o rosso. Scegli tu quali valori mostrare.</p><ul><li><b>Testo per la firma</b> (consigliato): premi <b>📋 Copia il testo</b> e incollalo nella firma del profilo del forum. Funziona su Danireef e su tutti i forum con BBCode, senza caricare immagini.</li><li><b>Immagine</b>: la salvi o la condividi; per la firma va prima caricata su un sito di immagini e poi inserita con [img]…[/img].</li></ul><p>Il badge non si aggiorna da solo: quando hai nuovi test, rigeneralo e ricopialo.</p>`,`<p>In <b>Menu → Forum badge</b> the app prepares a box with your tank data for your forum <b>signature</b>, so it appears under every post: name, volume, method (Balling, All In One or reactor), how long it has been running and the latest values with a green, yellow or red dot. You choose which values to show.</p><ul><li><b>Signature text</b> (recommended): tap <b>📋 Copy the text</b> and paste it into your forum profile signature. It works on any forum with BBCode, with no image upload.</li><li><b>Image</b>: save or share it; for a signature it must first be uploaded to an image host and then inserted with [img]…[/img].</li></ul><p>The badge doesn't update by itself: when you have new tests, generate it again and copy it again.</p>`)},
  {id:'widget',i:'📱',t:'Widget (Pro)',b:`<p>Con il piano Pro puoi mettere ReefNova sulla schermata Home del telefono: tieni premuto su uno spazio vuoto, scegli <b>Widget</b>, cerca <b>ReefNova</b> e trascinalo dove vuoi.</p>
   <p>Il widget mostra gli ultimi valori di KH, calcio, magnesio, fosfati, nitrati, nitriti e ammoniaca (verdi se nel range, gialli o rossi se no; «–» se non li hai ancora misurati), da quanto non fai un test e la prossima manutenzione. Si aggiorna quando usi l'app e ogni mezz'ora; toccandolo apri ReefNova.</p>`},
  {id:'vasche',i:'🐠',t:'Più vasche (Pro)',b:`<p>Con il piano Pro puoi gestire <b>più vasche</b>, per esempio la principale, una quarantena o un nano. Tocca il <b>nome della vasca</b> in alto a sinistra per passare da una all'altra, aggiungerne una nuova, rinominarla (✎) o eliminarla (🗑, due tocchi).</p>
@@ -1700,7 +1833,7 @@ const GUIDE=[
   <p><b>Le notifiche non arrivano.</b> Vedi <a data-g="notifiche">Notifiche</a>: permesso e risparmio energetico.</p>
   <p><b>Ho cambiato telefono.</b> Vedi <a data-g="backup">Backup e cambio telefono</a>.</p>`},
 ];
-const HELP_FOR={feedback:'feedback',aiexp:'aiexp',homecfg:'homecfg',alimentazione:'alimentazione',icp:'icp',spese:'spese',pdf:'pdf',scorte:'scorte',attrezzatura:'attrezzatura',report:'ai',ai:'ai',home:'home',param:'test',vasca:'animali',menu:'navigazione',dosi:'triade',manut:'manut',osmosi:'osmosi',diario:'diario',impostazioni:'primi',sync:'backup',guida:''};
+const HELP_FOR={badge:'badge',feedback:'feedback',aiexp:'aiexp',homecfg:'homecfg',alimentazione:'alimentazione',icp:'icp',spese:'spese',pdf:'pdf',scorte:'scorte',attrezzatura:'attrezzatura',report:'ai',ai:'ai',home:'home',param:'test',vasca:'animali',menu:'navigazione',dosi:'triade',manut:'manut',osmosi:'osmosi',diario:'diario',impostazioni:'primi',sync:'backup',guida:''};
 let guideQ='';
 function vGuida(){
   const cur=GUIDE.find(c=>c.id===sub);
@@ -2568,7 +2701,7 @@ function drawTds(){
 let sub=''; const lastSub={};
 const SUBS={param:[['nuovo','Nuovo test'],['grafici','Grafici'],['storico','Storico']],vasca:[['animali','Animali e coralli'],['foto','Foto']]};
 const ALIAS={test:'param-nuovo',graf:'param-grafici',foto:'vasca-foto',animali:'vasca-animali',set:'impostazioni'};
-const MENU_VIEWS={feedback:L('Segnala un problema o un\'idea','Report a problem or an idea'),aiexp:L('Esporta per AI','Export for AI'),alimentazione:'Alimentazione',icp:'Analisi ICP',spese:'Spese',homecfg:'Personalizza la Home',pdf:'Report PDF',scorte:'Scorte e consumabili',attrezzatura:'Attrezzatura',report:'Report settimanale',ai:'Assistente AI',guida:'Guida',dosi:'Dosaggio',manut:'Manutenzione',osmosi:'Osmosi',diario:'Diario',impostazioni:'Impostazioni',sync:LOCAL_ONLY?'Backup':'Sincronizzazione e backup'};
+const MENU_VIEWS={badge:L('Badge per il forum','Forum badge'),feedback:L('Segnala un problema o un\'idea','Report a problem or an idea'),aiexp:L('Esporta per AI','Export for AI'),alimentazione:'Alimentazione',icp:'Analisi ICP',spese:'Spese',homecfg:'Personalizza la Home',pdf:'Report PDF',scorte:'Scorte e consumabili',attrezzatura:'Attrezzatura',report:'Report settimanale',ai:'Assistente AI',guida:'Guida',dosi:'Dosaggio',manut:'Manutenzione',osmosi:'Osmosi',diario:'Diario',impostazioni:'Impostazioni',sync:LOCAL_ONLY?'Backup':'Sincronizzazione e backup'};
 function segBar(v){ return `<div class="seg">${SUBS[v].map(([k,l])=>`<button class="${k===sub?'on':''}" data-sub="${k}">${l}</button>`).join('')}</div>` }
 function backBar(){ return `<div class="back"><button data-go="menu">‹ Menu</button><h1>${MENU_VIEWS[view]}</h1></div>` }
 const VIEWS={
@@ -2587,6 +2720,7 @@ const VIEWS={
   scorte:()=>backBar()+vScorte(),
   pdf:()=>backBar()+vPDF(),
   aiexp:()=>backBar()+vAIExp(),
+  badge:()=>backBar()+vBadge(),
   feedback:()=>backBar()+vFeedback(),
   homecfg:vHomeCfg,
   spese:()=>backBar()+vSpese(),
@@ -2604,7 +2738,7 @@ function parseHash(){
 function applyRoute(){
   const [v,sb]=parseHash(); const changed=(v!==view||sb!==sub);
   view=v; sub=sb; confirmKey=null; if(sb) lastSub[v]=sb;
-  if(changed){ if(!(v==='param'&&sb==='nuovo')) editTest=null; expEdit=null; feedEdit=null; if(v!=='icp') icpEdit=null; icpEl=null; doneOpen=null; editTask=null; photoSel=null; stockEdit=null; gearEdit=null; gearTaskFor=null; if(v!=='vasca'){ lvEdit=null; lvPendingPhoto=null } }
+  if(changed){ if(!(v==='param'&&sb==='nuovo')) editTest=null; expEdit=null; feedEdit=null; if(v!=='icp') icpEdit=null; icpEl=null; doneOpen=null; editTask=null; photoSel=null; shotPick=false; stockEdit=null; gearEdit=null; gearTaskFor=null; if(v!=='vasca'){ lvEdit=null; lvPendingPhoto=null } }
   const tab= v==='home'||v==='homecfg'?'home': v==='param'?'param': v==='vasca'?'vasca':'menu';
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===tab));
   closeSheet(); render(); if(changed) window.scrollTo(0,0);
@@ -2636,6 +2770,7 @@ function vMenu(){
     ['spese','💶','Spese','quanto spendi in sale, integratori, animali, attrezzatura'],
     ['pdf','📄','Report PDF','documento con valori, grafici e storico da condividere'],
     ['aiexp','🤖',L('Esporta per AI','Export for AI'),L('dati della vasca da incollare in ChatGPT, Claude, Gemini…','tank data to paste into ChatGPT, Claude, Gemini…')],
+    ['badge','🏷️',L('Badge per il forum','Forum badge'),L('i dati della vasca nella firma dei forum','your tank data in your forum signature')],
     ['guida','📖','Guida','come funziona l\'app · domande frequenti'],
     ['feedback','✉️',L('Segnala un problema o un\'idea','Report a problem or an idea'),L('scrivi allo sviluppatore','write to the developer')],
     LOCAL_ONLY?['sync','💾','Backup',lastBackup()?`ultimo ${fdate(lastBackup(),true)}`:'esporta o importa i tuoi dati']:['sync','☁️','Sincronizzazione e backup',sbUser?syncLabel():'non collegato · backup JSON'],
@@ -2735,12 +2870,14 @@ function bind(){
 
   const ap=document.getElementById('addPhoto')||document.getElementById('homeAddPhoto'); if(ap) ap.onclick=()=>document.getElementById('photoIn').click();
   const hp=document.getElementById('homeAddPhoto'); if(hp) hp.onclick=()=>document.getElementById('photoIn').click();
-  const cb=document.getElementById('cmpBtn'); if(cb) cb.onclick=()=>{ photoSel=photoSel?null:[]; render() };
+  const cb=document.getElementById('cmpBtn'); if(cb) cb.onclick=()=>{ photoSel=photoSel&&!shotPick?null:[]; shotPick=false; render() };
+  const sb=document.getElementById('shotBtn'); if(sb) sb.onclick=()=>{ if(shotPick){ shotPick=false; photoSel=null } else { shotPick=true; photoSel=[] } render() };
   app.querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>{ const id=b.dataset.ph;
+    if(shotPick){ shotPick=false; photoSel=null; render(); openShot(id); return }
     if(photoSel){ const i=photoSel.indexOf(id); if(i>=0) photoSel.splice(i,1); else photoSel.push(id);
       if(photoSel.length===2){ const [x,y]=photoSel; photoSel=null; render(); openCompare(x,y); return } render(); return }
     openViewer(id) });
-  bindSync(); bindAnimali(); bindNotif(); bindGuida(); bindAI(); bindStockGear(); bindPro(); bindCatalog(); bindPDF(); bindAIExp(); bindFeedback(); bindDrive(); bindHomeCfg(); bindSpese(); bindFeed(); bindICP();
+  bindSync(); bindAnimali(); bindNotif(); bindGuida(); bindAI(); bindStockGear(); bindPro(); bindCatalog(); bindPDF(); bindAIExp(); bindBadge(); bindFeedback(); bindDrive(); bindHomeCfg(); bindSpese(); bindFeed(); bindICP();
   const wg=document.getElementById('wGo'), wx=document.getElementById('wX');
   const wn=document.getElementById('wName'); if(wn) wn.onchange=()=>setUserName(wn.value);
   if(wg) wg.onclick=async()=>{ if(wn) setUserName(wn.value); S.settings=Object.assign(clone(S.settings),{welcomed:true}); await saveSettings(); go('impostazioni') };
