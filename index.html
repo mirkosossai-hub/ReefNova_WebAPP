@@ -117,7 +117,7 @@ canvas{max-width:100%}
 .ov .stage img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
 .ov .cmp{position:relative;max-width:100%;max-height:100%}
 .ov .cmp img{display:block;max-width:100%;max-height:70vh}
-.ov .cmp .b{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ov .cmp .bw{position:absolute;inset:0;overflow:hidden;border-radius:8px}.ov .cmp .b{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-height:none;transform-origin:50% 50%}
 .ov .cmp .line{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 6px #000}
 .ov .lbl{position:absolute;top:6px;font-size:11px;background:#0009;color:#fff;padding:2px 7px;border-radius:999px}
 .ov .nav{position:absolute;top:50%;transform:translateY(-50%);background:#0007;color:#fff;border:0;border-radius:50%;width:42px;height:42px;font-size:22px}
@@ -527,7 +527,7 @@ function vFoto(){
   const sel=photoSel;
   let h=`<div class="card"><h2>Foto della vasca <span class="tag">${S.photos.length}</span></h2>
     <div class="row"><button class="btn" id="addPhoto">📷 Aggiungi foto</button>${S.photos.length>=2?`<button class="btn sec" id="cmpBtn">${sel&&!shotPick?'Annulla confronto':'Confronta'}</button>`:''}${S.photos.length?`<button class="btn sec" id="shotBtn">${shotPick?L('Annulla','Cancel'):'📸 '+L('Scatta e confronta','Shoot and compare')}</button>`:''}</div>
-    ${shotPick?`<div class="small" style="margin-top:8px;color:var(--acc)">${L('Tocca la foto da rifare: comparirà in trasparenza sopra la fotocamera','Tap the photo to retake: it will appear see-through over the camera')}</div>`:sel?`<div class="small" style="margin-top:8px;color:var(--acc)">Tocca due foto da confrontare (${sel.length}/2)</div>`:''}
+    ${shotPick?`<div class="small" style="margin-top:8px;color:var(--acc)">${L('Tocca la foto da confrontare: comparirà in trasparenza sopra la fotocamera','Tap the photo to compare: it will appear see-through over the camera')}</div>`:sel?`<div class="small" style="margin-top:8px;color:var(--acc)">Tocca due foto da confrontare (${sel.length}/2)</div>`:''}
     <div class="small mut" style="margin-top:6px">Le foto restano su questo telefono (ridotte a 1600 px). Per salvarle altrove usa il backup con foto in Impostazioni.</div></div>`;
   if(!S.photos.length) return h+`<div class="card mut small">Ancora nessuna foto. Scattane una oggi: tra qualche settimana sarà bello confrontarla.</div>`;
   let lastM='';
@@ -567,23 +567,63 @@ async function openViewer(id){
   };
   o.classList.remove('hide'); ovOpened(); await show();
 }
-async function openCompare(idA,idB,noteFor){
-  let [a,b]=[S.photos.find(p=>p.id===idA),S.photos.find(p=>p.id===idB)]; if(!a||!b) return; if(a.ts>b.ts) [a,b]=[b,a];
-  const [ra,rb]=await Promise.all([getPhoto(a.id),getPhoto(b.id)]);
-  const ua=URL.createObjectURL(ra.blob), ub=URL.createObjectURL(rb.blob); ovUrls=[ua,ub];
+async function openCompare(idA,idB,pend){
+  // pend = {ref, blob, thumb}: foto appena scattata, non ancora salvata
+  let a,b,ua,ub;
+  ovUrls.forEach(u=>URL.revokeObjectURL(u)); ovUrls=[];
+  if(pend){ a=S.photos.find(p=>p.id===pend.ref); if(!a) return; b={id:null,ts:Date.now(),note:'',align:null};
+    const ra=await getPhoto(a.id); if(!ra) return; ua=URL.createObjectURL(ra.blob); ub=URL.createObjectURL(pend.blob) }
+  else { a=S.photos.find(p=>p.id===idA); b=S.photos.find(p=>p.id===idB); if(!a||!b) return; if(a.ts>b.ts) [a,b]=[b,a];
+    const [ra,rb]=await Promise.all([getPhoto(a.id),getPhoto(b.id)]); if(!ra||!rb) return; ua=URL.createObjectURL(ra.blob); ub=URL.createObjectURL(rb.blob); b={...b,align:rb.align||null} }
+  ovUrls=[ua,ub];
   const o=document.getElementById('ov'); document.body.style.overflow='hidden';
   const days=Math.round((day0(b.ts)-day0(a.ts))/DAY);
-  o.innerHTML=`<div class="top"><div style="flex:1"><b>Prima e dopo</b><div class="small" style="color:#bbb">${fdate(a.ts,true)} → ${fdate(b.ts,true)} · ${days} giorni</div></div><button class="btn sm sec" id="ovX">✕</button></div>
-    <div class="stage"><div class="cmp" id="cmpBox"><img src="${ua}" alt=""><img class="b" id="cmpB" src="${ub}" alt=""><div class="line" id="cmpLine"></div>
-      <span class="lbl" style="left:6px">${fdate(a.ts)}</span><span class="lbl" style="right:6px">${fdate(b.ts)}</span></div></div>
-    <input type="range" id="cmpR" min="0" max="100" value="50" style="margin-top:12px;accent-color:#2ec4d6">
-    <div class="small" style="color:#bbb;text-align:center;margin-top:4px">Trascina per scoprire la foto più recente</div>${noteFor?`<div class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="cmpNote" placeholder="${L('Nota della nuova foto (es. nuovo corallo, alga in calo…)','Note for the new photo (e.g. new coral, less algae…)')}" style="flex:1"><button class="btn sm" id="cmpNoteOk">${L('Salva','Save')}</button></div>`:''}`;
-  if(noteFor){ const ni=document.getElementById('cmpNote'), sv=async()=>{ const r=await getPhoto(noteFor); const t=ni.value.trim(); if(!r||r.note===t) return; r.note=t; await putPhoto(r); await loadPhotos(); toast(L('Nota salvata','Note saved')) }; ni.onchange=sv; document.getElementById('cmpNoteOk').onclick=()=>{ sv(); ni.blur() } }
-  const set=v=>{ document.getElementById('cmpB').style.clipPath=`inset(0 0 0 ${v}%)`; document.getElementById('cmpLine').style.left=v+'%' };
-  set(50); document.getElementById('cmpR').oninput=e=>set(e.target.value);
-  const box=document.getElementById('cmpBox'); const drag=e=>{ const r=box.getBoundingClientRect(); const x=(e.touches?e.touches[0].clientX:e.clientX)-r.left; const v=Math.max(0,Math.min(100,100*x/r.width)); document.getElementById('cmpR').value=v; set(v) };
-  box.ontouchmove=e=>{ e.preventDefault(); drag(e) }; box.onmousemove=e=>{ if(e.buttons) drag(e) };
-  document.getElementById('ovX').onclick=ovClose;
+  let T=Object.assign({x:0,y:0,s:1,r:0},b.align||{}), alignOn=false, T0=null;
+  o.innerHTML=`<div class="top"><div style="flex:1"><b>${pend?L('Nuova foto','New photo'):'Prima e dopo'}</b><div class="small" style="color:#bbb">${fdate(a.ts,true)} → ${fdate(b.ts,true)} · ${days} giorni</div></div><button class="btn sm sec" id="cmpAl">✥ ${L('Allinea','Align')}</button><button class="btn sm sec" id="ovX">✕</button></div>
+    <div class="stage"><div class="cmp" id="cmpBox"><img src="${ua}" alt=""><div class="bw" id="cmpBW"><img class="b" id="cmpB" src="${ub}" alt=""></div><div class="line" id="cmpLine"></div>
+      <span class="lbl" style="left:6px">${fdate(a.ts)}</span><span class="lbl" style="right:6px">${pend?L('nuova','new'):fdate(b.ts)}</span></div></div>
+    <div id="cmpN"><input type="range" id="cmpR" min="0" max="100" value="50" style="margin-top:12px;accent-color:#2ec4d6;width:100%">
+    <div class="small" style="color:#bbb;text-align:center;margin-top:4px">Trascina per scoprire la foto più recente</div></div>
+    <div id="cmpA" class="hide"><div class="small" style="color:#bbb;text-align:center;margin:10px 0 6px">${L('Un dito sposta la foto nuova, due dita la ingrandiscono e la ruotano. La foto non viene modificata.','One finger moves the new photo, two fingers zoom and rotate it. The photo itself is not changed.')}</div>
+      <div class="row" style="justify-content:center;gap:6px;flex-wrap:wrap" data-noi18n>${[['←',-.4,0],['→',.4,0],['↑',0,-.4],['↓',0,.4]].map(([t,x,y])=>`<button class="btn sm sec" data-nx="${x}" data-ny="${y}">${t}</button>`).join('')}<button class="btn sm sec" data-ns="0.99">−</button><button class="btn sm sec" data-ns="1.01">+</button><button class="btn sm sec" data-nr="-0.3">⟲</button><button class="btn sm sec" data-nr="0.3">⟳</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn sm sec" id="cmpReset" style="flex:1">${L('Azzera','Reset')}</button><button class="btn sm" id="cmpDone" style="flex:1">✓ ${L('Fatto','Done')}</button></div></div>
+    ${pend?`<div id="cmpP"><input id="cmpNote" placeholder="${L('Nota (facoltativa: nuovo corallo, alga in calo…)','Note (optional: new coral, less algae…)')}" style="width:100%;margin-top:10px">
+      <div class="row" style="margin-top:8px;flex-wrap:nowrap"><button class="btn sec" id="cmpRetake" style="flex:1">↺ ${L('Rifai','Retake')}</button><button class="btn" id="cmpSave" style="flex:2">💾 ${L('Salva foto','Save photo')}</button></div>
+      <div class="small" style="color:#bbb;text-align:center;margin-top:6px">${L('Se chiudi senza salvare, la foto viene scartata','If you close without saving, the photo is discarded')}</div></div>`:''}`;
+  const box=document.getElementById('cmpBox'), BW=document.getElementById('cmpBW'), B=document.getElementById('cmpB'), R=document.getElementById('cmpR'), line=document.getElementById('cmpLine');
+  let split=50;
+  const apply=()=>{ B.style.transform=`translate(${T.x}%,${T.y}%) rotate(${T.r}deg) scale(${T.s})`;
+    BW.style.clipPath=alignOn?'none':`inset(0 0 0 ${split}%)`; B.style.opacity=alignOn?.5:1; line.style.display=alignOn?'none':''; line.style.left=split+'%' };
+  apply(); R.oninput=e=>{ split=+e.target.value; apply() };
+  const drag=e=>{ const r=box.getBoundingClientRect(); const x=(e.touches?e.touches[0].clientX:e.clientX)-r.left; split=Math.max(0,Math.min(100,100*x/r.width)); R.value=split; apply() };
+  // gesti: in confronto il dito sposta la linea; in "Allinea" sposta/ingrandisce/ruota la foto nuova
+  const pts=new Map(); let g0=null;
+  const snap=()=>{ const v=[...pts.values()], r=box.getBoundingClientRect(); g0={T:{...T},r,v:v.map(p=>({...p}))};
+    if(v.length>=2){ g0.d=Math.hypot(v[1].x-v[0].x,v[1].y-v[0].y)||1; g0.a=Math.atan2(v[1].y-v[0].y,v[1].x-v[0].x); g0.c={x:(v[0].x+v[1].x)/2,y:(v[0].y+v[1].y)/2} } };
+  box.style.touchAction='none';
+  box.onpointerdown=e=>{ box.setPointerCapture(e.pointerId); pts.set(e.pointerId,{x:e.clientX,y:e.clientY}); if(alignOn) snap(); else drag(e) };
+  box.onpointermove=e=>{ if(!pts.has(e.pointerId)) return; pts.set(e.pointerId,{x:e.clientX,y:e.clientY}); if(!alignOn){ drag(e); return }
+    const v=[...pts.values()]; if(!g0) snap(); const r=g0.r;
+    if(v.length===1){ T.x=g0.T.x+100*(v[0].x-g0.v[0].x)/r.width; T.y=g0.T.y+100*(v[0].y-g0.v[0].y)/r.height }
+    else { const d=Math.hypot(v[1].x-v[0].x,v[1].y-v[0].y), an=Math.atan2(v[1].y-v[0].y,v[1].x-v[0].x), c={x:(v[0].x+v[1].x)/2,y:(v[0].y+v[1].y)/2};
+      T.s=Math.max(.5,Math.min(3,g0.T.s*d/g0.d)); T.r=g0.T.r+(an-g0.a)*180/Math.PI; T.x=g0.T.x+100*(c.x-g0.c.x)/r.width; T.y=g0.T.y+100*(c.y-g0.c.y)/r.height }
+    apply() };
+  box.onpointerup=box.onpointercancel=e=>{ pts.delete(e.pointerId); if(alignOn) snap() };
+  const setAlign=on=>{ alignOn=on; if(on) T0={...T}; document.getElementById('cmpA').classList.toggle('hide',!on); document.getElementById('cmpN').classList.toggle('hide',on); const p=document.getElementById('cmpP'); if(p) p.classList.toggle('hide',on); document.getElementById('cmpAl').classList.toggle('hide',on); apply() };
+  const keep=async()=>{ if(!b.id) return; const r=await getPhoto(b.id); if(!r) return; const same=Math.abs(T.x)<.01&&Math.abs(T.y)<.01&&Math.abs(T.s-1)<.001&&Math.abs(T.r)<.01; if(same) delete r.align; else r.align={x:+T.x.toFixed(2),y:+T.y.toFixed(2),s:+T.s.toFixed(4),r:+T.r.toFixed(2)}; await putPhoto(r); toast(L('Allineamento salvato','Alignment saved')) };
+  document.getElementById('cmpAl').onclick=()=>setAlign(true);
+  document.getElementById('cmpDone').onclick=()=>{ setAlign(false); keep() };
+  document.getElementById('cmpReset').onclick=()=>{ T={x:0,y:0,s:1,r:0}; apply() };
+  o.querySelectorAll('[data-nx]').forEach(x=>x.onclick=()=>{ T.x+=+x.dataset.nx; T.y+=+x.dataset.ny; apply() });
+  o.querySelectorAll('[data-ns]').forEach(x=>x.onclick=()=>{ T.s=Math.max(.5,Math.min(3,T.s*+x.dataset.ns)); apply() });
+  o.querySelectorAll('[data-nr]').forEach(x=>x.onclick=()=>{ T.r+=+x.dataset.nr; apply() });
+  document.getElementById('ovX').onclick=()=>{ if(pend) toast(L('Foto scartata','Photo discarded')); ovClose() };
+  if(pend){
+    document.getElementById('cmpRetake').onclick=()=>openShot(pend.ref);
+    document.getElementById('cmpSave').onclick=async e=>{ e.currentTarget.disabled=true; const id=uid(), rec={id,ts:Date.now(),note:document.getElementById('cmpNote').value.trim(),blob:pend.blob,thumb:pend.thumb};
+      const same=Math.abs(T.x)<.01&&Math.abs(T.y)<.01&&Math.abs(T.s-1)<.001&&Math.abs(T.r)<.01; if(!same) rec.align={x:+T.x.toFixed(2),y:+T.y.toFixed(2),s:+T.s.toFixed(4),r:+T.r.toFixed(2)};
+      await putPhoto(rec); await loadPhotos(); toast(L('Foto salvata','Photo saved')); ovClose() };
+  }
   o.classList.remove('hide'); ovOpened();
 }
 /* ---------- Scatta e confronta: fotocamera con la foto vecchia in trasparenza ---------- */
@@ -595,7 +635,7 @@ async function openShot(refId){
   const rec=await getPhoto(ref.id); if(!rec||!rec.blob) return;
   const ru=URL.createObjectURL(rec.blob); const rimg=await loadImg(ru).catch(()=>null); if(!rimg){ URL.revokeObjectURL(ru); return }
   const ar=rimg.naturalWidth/rimg.naturalHeight;
-  try{ camStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}}}) }
+  try{ camStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}}) }
   catch(e){ URL.revokeObjectURL(ru); toast(e&&e.name==='NotAllowedError'?L('Consenti l\'accesso alla fotocamera per usare questa funzione','Allow camera access to use this feature'):L('Fotocamera non disponibile','Camera not available')); return }
   ovUrls=[ru]; const o=document.getElementById('ov'); document.body.style.overflow='hidden';
   let op=+(lsGet('reeflog.shotOp')||45);
@@ -621,9 +661,10 @@ async function openShot(refId){
     btn.disabled=true; btn.style.opacity=.5;
     let sw=vw, sh=vh; if(vw/vh>ar) sw=vh*ar; else sh=vw/ar; const sx=(vw-sw)/2, sy=(vh-sh)/2;
     const sc=Math.min(1,1600/Math.max(sw,sh)), c=document.createElement('canvas'); c.width=Math.round(sw*sc); c.height=Math.round(sh*sc); c.getContext('2d').drawImage(v,sx,sy,sw,sh,0,0,c.width,c.height);
-    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.82)); const t=document.createElement('canvas'), ts2=Math.min(1,360/Math.max(c.width,c.height)); t.width=Math.round(c.width*ts2); t.height=Math.round(c.height*ts2); t.getContext('2d').drawImage(c,0,0,t.width,t.height);
-    const id=uid(); await putPhoto({id,ts:Date.now(),note:'',blob,thumb:t.toDataURL('image/jpeg',0.7)}); await loadPhotos();
-    camStop(); removeEventListener('resize',fit); toast(L('Foto salvata','Photo saved')); render(); openCompare(ref.id,id,id) };
+    v.pause(); box.style.outline='3px solid #fff'; camStop(); removeEventListener('resize',fit);
+    const t=document.createElement('canvas'), ts2=Math.min(1,360/Math.max(c.width,c.height)); t.width=Math.round(c.width*ts2); t.height=Math.round(c.height*ts2); t.getContext('2d').drawImage(c,0,0,t.width,t.height);
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.82)); if(!blob){ toast(L('Errore nello scatto, riprova','Capture failed, try again')); btn.disabled=false; return }
+    openCompare(null,null,{ref:ref.id,blob,thumb:t.toDataURL('image/jpeg',0.7)}) };
   o.classList.remove('hide'); ovOpened();
 }
 async function photosForBackup(){ const out=[]; for(const m of allPhotoMetas()){ const r=await getPhoto(m.id); if(!r||!r.blob) continue;
@@ -1382,7 +1423,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.15.7';
+const APP_VERSION='1.15.8';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -1786,7 +1827,7 @@ const GUIDE=[
  {id:'animali',i:'🐠',t:'Animali e coralli',b:`<p>In <b>Vasca → Animali e coralli</b> crei una scheda per ogni abitante, con foto, nome, specie, categoria, data di inserimento, provenienza, prezzo <b>totale</b> e quantità.</p>
   <p>Tocca una scheda per modificarla o segnarla come <b>Perso</b> o <b>Ceduto</b>: resta nello storico ma esce dal conteggio di chi è in vasca. In alto trovi il valore in vasca, la spesa totale e la spesa per categoria.</p>`},
  {id:'foto',i:'📷',t:'Foto dei progressi',b:`<p>Aggiungi le foto dal ＋ o da <b>Vasca → Foto</b>. Vengono ridotte per occupare poco spazio. Tocca una foto per vederla grande, scorri per passare alle altre, aggiungi una nota o correggi la data.</p>
-  <p><b>Prima vs ora</b> confronta la prima foto con l'ultima, <b>Confronta</b> due foto a scelta: trascina il cursore per scoprire la più recente.</p>${L(`<p><b>📸 Scatta e confronta</b>: scegli una foto e si apre la fotocamera con quella foto in trasparenza sopra. Spostati finché rocce e bordi combaciano, poi scatta: la nuova foto viene salvata e si apre subito il confronto, dove puoi scrivere la nota della foto nuova. Con il cursore regoli la trasparenza, con <b>#</b> mostri una griglia, e tenendo premuto sull'immagine nascondi la foto vecchia. Per un confronto fedele scatta con lo stesso programma luci e alla stessa ora.</p>`,`<p><b>📸 Shoot and compare</b>: pick a photo and the camera opens with that photo see-through on top. Move until rocks and edges line up, then shoot: the new photo is saved and the comparison opens right away, where you can write a note for the new photo. The slider sets the opacity, <b>#</b> shows a grid, and pressing and holding the image hides the old photo. For a faithful comparison shoot with the same light program and at the same time of day.</p>`)}
+  <p><b>Prima vs ora</b> confronta la prima foto con l'ultima, <b>Confronta</b> due foto a scelta: trascina il cursore per scoprire la più recente. Con <b>✥ Allinea</b> puoi spostare, ingrandire e ruotare la foto più recente finché combacia: la foto non viene modificata, l'app ricorda solo l'allineamento.</p>${L(`<p><b>📸 Scatta e confronta</b>: scegli una foto e si apre la fotocamera con quella foto in trasparenza sopra. Spostati finché rocce e bordi combaciano, poi scatta: si apre subito il confronto: con <b>✥ Allinea</b> sistemi la sovrapposizione, scrivi la nota se vuoi e premi <b>💾 Salva foto</b> (oppure <b>↺ Rifai</b>; se chiudi senza salvare la foto viene scartata). Con il cursore regoli la trasparenza, con <b>#</b> mostri una griglia, e tenendo premuto sull'immagine nascondi la foto vecchia. Per un confronto fedele scatta con lo stesso programma luci e alla stessa ora.</p>`,`<p><b>📸 Shoot and compare</b>: pick a photo and the camera opens with that photo see-through on top. Move until rocks and edges line up, then shoot: the comparison opens right away: use <b>✥ Align</b> to fix the overlap, add a note if you like and tap <b>💾 Save photo</b> (or <b>↺ Retake</b>; if you close without saving, the photo is discarded). The slider sets the opacity, <b>#</b> shows a grid, and pressing and holding the image hides the old photo. For a faithful comparison shoot with the same light program and at the same time of day.</p>`)}
   <p>Per confronti efficaci scatta sempre dallo stesso punto e con la stessa luce.</p>`},
  {id:'diario',i:'📓',t:'Diario',b:`<p>Il <b>Diario</b> raccoglie tutto ciò che succede in vasca: cambi d'acqua, dosi manuali, manutenzioni, inserimenti, letture TDS e note. Molte voci si creano da sole, per esempio quando premi "Fatto" o aggiungi un animale. Elimini una voce con 🗑 (due tocchi).</p>`},
  {id:'backup',i:'💾',t:'Backup e cambio telefono',b:`<p>I dati sono salvati <b>sul telefono</b>. Il modo più comodo per proteggerli è il <b>backup su Google Drive</b>, in <b>Menu → Backup</b>: premi <b>Collega Google Drive</b>, scegli il tuo account e da lì in poi l'app salva dati e foto una volta al giorno, se ci sono novità. Il backup finisce in una cartella nascosta del tuo Drive che vede solo ReefNova, quindi non ingombra i tuoi file.</p>
