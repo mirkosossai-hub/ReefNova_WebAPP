@@ -64,7 +64,7 @@ select.px{display:none}
 .back{display:flex;align-items:center;gap:8px;margin:6px 0 2px}
 .back button{background:none;border:0;color:var(--acc);font:inherit;font-size:15px;padding:6px 0}
 .back h1{font-size:18px;margin:0 0 0 auto;font-weight:700}
-.bub{padding:10px 12px;border-radius:14px;margin:8px 0;max-width:88%;font-size:14.5px;line-height:1.5;word-wrap:break-word}.bub p{margin:4px 0}.bub ul{margin:4px 0;padding-left:18px}.bub.me{background:var(--acc);color:#04222a;margin-left:auto;border-bottom-right-radius:4px;white-space:pre-wrap}.bub.ai{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}.tchip{font-size:11px;color:var(--mut);margin:2px 0 2px 4px}.vote{display:flex;gap:6px;margin:-4px 0 6px 4px}.vote button{background:none;border:1px solid var(--line);border-radius:14px;padding:2px 9px;font-size:14px;opacity:.55;cursor:pointer}.vote button.on{opacity:1;border-color:var(--acc);background:rgba(61,212,224,.12)}
+.bub{padding:10px 12px;border-radius:14px;margin:8px 0;max-width:88%;font-size:14.5px;line-height:1.5;word-wrap:break-word}.bub p{margin:4px 0}.bub ul{margin:4px 0;padding-left:18px}.bub.me{background:var(--acc);color:#04222a;margin-left:auto;border-bottom-right-radius:4px;white-space:pre-wrap}.bub.ai{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}.tchip{font-size:11px;color:var(--mut);margin:2px 0 2px 4px}.mcal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.mcal .wd{text-align:center;font-size:11px;color:var(--mut)}.mcal .ex{grid-column:1/-1;font-size:11px;color:var(--mut);margin-top:4px}.mcal .md{background:var(--card2);border:1px solid var(--line);color:var(--txt,#e6f1f6);border-radius:8px;padding:8px 0;font-size:14px;cursor:pointer}.mcal .md.td{border-color:var(--acc)}.mcal .md.on{background:var(--acc);color:#04222a;font-weight:700;border-color:var(--acc)}.vote{display:flex;gap:6px;margin:-4px 0 6px 4px}.vote button{background:none;border:1px solid var(--line);border-radius:14px;padding:2px 9px;font-size:14px;opacity:.55;cursor:pointer}.vote button.on{opacity:1;border-color:var(--acc);background:rgba(61,212,224,.12)}
 .guide{font-size:15px;line-height:1.55}.guide p{margin:8px 0}.guide ul,.guide ol{margin:6px 0;padding-left:20px}.guide li{margin:5px 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
 .card h2{font-size:14px;margin:0 0 10px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.6px;display:flex;align-items:center;gap:8px}
@@ -425,7 +425,10 @@ function day0(ts){ const d=new Date(ts); d.setHours(0,0,0,0); return d.getTime()
 function addDays(ts,n){ const d=new Date(ts); d.setDate(d.getDate()+n); return d.getTime() }
 function nextDue(t){
   const today=day0(Date.now());
-  if(t.kind==='interval'){ const ev=Math.max(1,num(t.every)||7); return t.lastDone? addDays(day0(t.lastDone),ev) : today }
+  if(t.kind==='interval'){ const ev=Math.max(1,num(t.every)||7), st=num(t.start)?day0(num(t.start)):null;
+    if(t.lastDone&&(!st||day0(t.lastDone)>=st)) return addDays(day0(t.lastDone),ev);
+    if(st){ if(st>=today) return st; const k=Math.floor(Math.round((today-st)/DAY)/ev); return addDays(st,k*ev) } // ultima ricorrenza non fatta
+    return t.lastDone? addDays(day0(t.lastDone),ev) : today }
   const days=[...new Set((t.days||[]).map(Number).filter(d=>d>=1&&d<=31))].sort((a,b)=>a-b); if(!days.length) return today;
   const after = t.lastDone? day0(t.lastDone) : addDays(today,-1);
   const a=new Date(after);
@@ -433,6 +436,13 @@ function nextDue(t){
     for(const d of days){ const ts=new Date(y,m,Math.min(d,last)).getTime(); if(ts>after) return ts } }
   return today;
 }
+function monthCal(sel){ // calendario del mese corrente per scegliere i giorni fissi
+  const now=new Date(), y=now.getFullYear(), m=now.getMonth(), nd=new Date(y,m+1,0).getDate(), off=(new Date(y,m,1).getDay()+6)%7, tday=now.getDate();
+  const wd=LANG==='en'?['M','T','W','T','F','S','S']:['L','M','M','G','V','S','D'];
+  let h=`<div class="small" style="text-align:center;margin:6px 0;color:var(--mut)">${now.toLocaleDateString(LOC,{month:'long',year:'numeric'})}</div><div class="mcal" data-noi18n>${wd.map(d=>`<div class="wd">${d}</div>`).join('')}`;
+  for(let i=0;i<off;i++) h+='<div></div>';
+  for(let d=1;d<=31;d++){ if(d===nd+1&&nd<31) h+=`<div class="ex">${L('nei mesi più lunghi','in longer months')}</div>`; h+=`<button type="button" class="md ${sel.includes(d)?'on':''} ${d===tday?'td':''} ${d>nd?'xd':''}" data-md="${d}">${d}</button>` }
+  return h+'</div>' }
 function dueDiff(t){ return Math.round((nextDue(t)-day0(Date.now()))/DAY) }
 function dueBadge(t){ const d=dueDiff(t);
   if(d<0) return `<span class="tag" style="background:#3a1717;color:#ffb4b4;border-color:#5a2323">scaduta da ${-d} gg</span>`;
@@ -1428,7 +1438,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.15.9';
+const APP_VERSION='1.16.0';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -1815,7 +1825,7 @@ const GUIDE=[
   <p>In <b>Impostazioni → Acqua del cambio</b> puoi inserire i valori di Ca, KH e Mg dell'acqua nuova. Così l'app sottrae l'effetto dei cambi dai consumi e i calcoli sono più precisi.</p>
   <p>Se il tuo metodo prevede batteri ai cambi, attiva "Reintegro batteri" in Impostazioni e indica per ogni prodotto dose, unità e ogni quanti litri vale: l'app la calcola sul tuo volume. Lasciando vuoto "ogni L" la dose è fissa. Al momento del cambio puoi comunque correggere le quantità.</p>`},
  {id:'manut',i:'🔧',t:'Manutenzione e scadenze',b:`<p>In <b>Menu → Manutenzione</b> crei le scadenze ricorrenti:</p>
-  <ul><li><b>Ogni N giorni</b>, per esempio test ogni 7 giorni;</li><li><b>Giorni fissi del mese</b>, per esempio il 15 e il 30. Nei mesi più corti vale l'ultimo giorno.</li></ul>
+  <ul><li><b>Ogni N giorni</b>, per esempio test ogni 7 giorni;</li><li><b>Giorni fissi del mese</b>, per esempio il 15 e il 30. Nei mesi più corti vale l'ultimo giorno.</li></ul>${L(`<p>Con <b>Ogni N giorni</b> scegli anche <b>A partire dal</b>: il giorno della prima scadenza, dal calendario. Per i <b>giorni fissi</b> tocchi i giorni direttamente sul calendario del mese.</p>`,`<p>With <b>Every N days</b> you also pick <b>Starting from</b>: the day of the first due date, from the calendar. For <b>fixed days</b> you tap the days directly on the month calendar.</p>`)}
   <p>Premi <b>Fatto</b> quando hai finito: la prossima data si ricalcola da lì e la cosa resta nel diario. Le scadenze collegate ai test o al TDS si spuntano da sole quando salvi una misura.</p>
   <p>"Crea le scadenze consigliate" prepara un punto di partenza da modificare. "Aggiungi al calendario" esporta le ricorrenze nel calendario del telefono.</p>`},
  {id:'notifiche',i:'🔔',t:'Notifiche',b:`<p>In <b>Impostazioni → Notifiche</b>:</p>
@@ -2559,8 +2569,9 @@ function vManut(){
   h+=`<details ${editTask?'open':''} style="margin-top:8px"><summary>${editTask&&editTask.id?'Modifica scadenza':'+ Nuova scadenza'}</summary>
     <form id="fTask" style="margin-top:6px"><div class="f"><label>Nome</label><input name="name" value="${esc(et.name||'')}" placeholder="es. Pulizia vetri"></div>
     <div class="row" style="margin-top:8px"><div class="f"><label>Ricorrenza</label><select name="kind" id="tkKind"><option value="interval" ${et.kind!=='monthly'?'selected':''}>Ogni N giorni</option><option value="monthly" ${et.kind==='monthly'?'selected':''}>Giorni fissi del mese</option></select></div>
-      <div class="f" id="tkEvery"><label>Ogni quanti giorni</label><input name="every" inputmode="numeric" value="${esc(String(et.every||7))}"></div>
-      <div class="f hide" id="tkDays"><label>Giorni del mese</label><input name="days" value="${esc((et.days||[15,30]).join(', '))}" placeholder="15, 30"></div></div>
+      <div class="f" id="tkEvery"><label>Ogni quanti giorni</label><input name="every" inputmode="numeric" value="${esc(String(et.every||7))}"></div></div>
+    <div class="f" id="tkStart" style="margin-top:8px"><label>${L('A partire dal','Starting from')}</label><input type="date" name="start" value="${toInput(et.id&&et.kind!=='monthly'?nextDue(et):day0(Date.now())).slice(0,10)}"></div>
+    <div class="hide" id="tkDays" style="margin-top:8px"><label class="small mut">${L('Tocca i giorni del mese (si ripetono ogni mese)','Tap the days of the month (they repeat every month)')}</label><input type="hidden" name="days" id="tkDaysV" value="${esc((et.days||[]).join(','))}"><div id="tkCal"></div></div>
     <label class="small" style="display:block;margin-top:8px"><input type="checkbox" name="wc" ${et.wc?'checked':''} style="width:auto;margin-right:6px">È un cambio d'acqua (lo registra nel diario)</label>
     <label class="small" style="display:block;margin-top:4px"><input type="checkbox" name="bacter" ${et.bacter?'checked':''} style="width:auto;margin-right:6px">Con reintegro batteri (${esc(bactNames().join(' + '))})</label>
     <div class="row" style="margin-top:8px"><button class="btn sm" type="submit">Salva</button>${editTask?'<button class="btn sm sec" type="button" id="tkCancel">Annulla</button>':''}</div></form></details>`;
@@ -2943,10 +2954,13 @@ function bind(){
   app.querySelectorAll('[data-etask]').forEach(b=>b.onclick=()=>{ editTask=clone(S.tasks.find(x=>x.id===b.dataset.etask)); render() });
   const tkc=document.getElementById('tkCancel'); if(tkc) tkc.onclick=()=>{ editTask=null; render() };
   const fTk=document.getElementById('fTask');
-  if(fTk){ const k=document.getElementById('tkKind'); const sy=()=>{ document.getElementById('tkEvery').classList.toggle('hide',k.value!=='interval'); document.getElementById('tkDays').classList.toggle('hide',k.value!=='monthly') }; k.onchange=sy; sy();
+  if(fTk){ const k=document.getElementById('tkKind'), dv=document.getElementById('tkDaysV'), cal=document.getElementById('tkCal');
+    const drawCal=()=>{ const sel=dv.value.split(',').map(Number).filter(d=>d>=1&&d<=31); cal.innerHTML=monthCal(sel); cal.querySelectorAll('[data-md]').forEach(b=>b.onclick=()=>{ const d=+b.dataset.md, cur=dv.value.split(',').map(Number).filter(x=>x>=1&&x<=31); dv.value=(cur.includes(d)?cur.filter(x=>x!==d):[...cur,d]).sort((a,b)=>a-b).join(','); drawCal() }) };
+    drawCal();
+    const sy=()=>{ document.getElementById('tkEvery').classList.toggle('hide',k.value!=='interval'); document.getElementById('tkStart').classList.toggle('hide',k.value!=='interval'); document.getElementById('tkDays').classList.toggle('hide',k.value!=='monthly') }; k.onchange=sy; sy();
     fTk.onsubmit=async e=>{ e.preventDefault(); const o=formVals(fTk); if(!(o.name||'').trim()){ toast('Dai un nome'); return }
       const t=Object.assign(editTask&&editTask.id?clone(editTask):{id:uid()},{name:o.name.trim(),kind:o.kind,wc:!!o.wc,bacter:!!o.bacter});
-      if(o.kind==='interval'){ t.every=Math.max(1,Math.round(num(o.every)||7)); delete t.days } else { t.days=String(o.days||'').split(/[^0-9]+/).map(Number).filter(d=>d>=1&&d<=31); if(!t.days.length){ toast('Indica i giorni'); return } delete t.every }
+      if(o.kind==='interval'){ t.every=Math.max(1,Math.round(num(o.every)||7)); delete t.days; const sd=o.start?new Date(o.start+'T00:00').getTime():NaN; if(isFinite(sd)){ const was=editTask&&editTask.id&&editTask.kind!=='monthly'?nextDue(editTask):null; if(sd!==was||t.start) t.start=sd } } else { t.days=String(o.days||'').split(/[^0-9]+/).map(Number).filter(d=>d>=1&&d<=31); if(!t.days.length){ toast(L('Scegli almeno un giorno nel calendario','Pick at least one day in the calendar')); return } delete t.every; delete t.start }
       if(await saveItem('tasks',t)){ editTask=null; toast('Scadenza salvata'); render() } } }
   const ics=document.getElementById('icsBtn'); if(ics) ics.onclick=async()=>{ const r=await saveFile('reeflog-scadenze.ics',buildIcs(),'text/calendar'); toast(r&&r!=='abort'?'File calendario pronto: aprilo per importarlo':'Non riuscito') };
   const fTd=document.getElementById('fTds');
