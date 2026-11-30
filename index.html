@@ -128,7 +128,7 @@ hr{border:0;border-top:1px solid var(--line);margin:12px 0}
 </head>
 <body>
 <header>
-  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#2ec4d6" stroke-width="1.8"><path d="M3 18c3-2 6 2 9 0s6 2 9 0"/><path d="M8 15V9a2 2 0 1 1 4 0v6M12 12V6a2 2 0 1 1 4 0v9"/></svg>
+  <svg width="28" height="28" viewBox="16 16 480 480" style="flex:none" aria-hidden="true"><defs><radialGradient id="lgG" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#6ff0f8"/><stop offset=".55" stop-color="#1fa9bb"/><stop offset="1" stop-color="#0b5566"/></radialGradient><clipPath id="lgC"><circle cx="256" cy="256" r="240"/></clipPath></defs><circle cx="256" cy="256" r="240" fill="url(#lgG)"/><g clip-path="url(#lgC)"><path d="M0 372C70 340 130 400 200 372S330 340 400 372S480 400 512 372L512 512L0 512Z" fill="#0b4f5e" opacity=".55"/><path d="M0 410C80 385 150 435 230 410S380 385 512 412L512 512L0 512Z" fill="#083d49" opacity=".7"/></g><path d="M256 70C268 170 286 214 372 236C286 258 268 300 256 400C244 300 226 258 140 236C226 214 244 170 256 70Z" fill="#fff"/><circle cx="256" cy="236" r="18" fill="#2ec4d6"/></svg>
   <h1 id="hdrTitle">ReefNova</h1>
   <div class="sub" id="hdrSub"></div>
   <button id="langBtn" aria-label="Language" style="background:var(--card2);border:1px solid var(--line);width:34px;height:34px;border-radius:50%;flex:none;margin-left:6px;padding:0;display:flex;align-items:center;justify-content:center"></button>
@@ -1438,7 +1438,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.16.1';
+const APP_VERSION='1.16.2';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
