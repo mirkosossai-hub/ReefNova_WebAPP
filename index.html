@@ -423,7 +423,26 @@ function status(p,v){ const [lo,hi]=tgt(p); if(v==null) return ''; if(v>=lo&&v<=
 /* ---------- Manutenzione / avvio / osmosi ---------- */
 function day0(ts){ const d=new Date(ts); d.setHours(0,0,0,0); return d.getTime() }
 function addDays(ts,n){ const d=new Date(ts); d.setDate(d.getDate()+n); return d.getTime() }
-function nextDue(t){
+function nextDue(t){ const b=nextDue0(t), sn=t.snooze; // rimandata o saltata: vale finché non la fai
+  if(sn&&num(sn.to)&&!(t.lastDone&&t.lastDone>num(sn.at))&&day0(num(sn.to))>b) return day0(num(sn.to)); return b }
+function skipNext(t){ // prossima ricorrenza dopo quella attuale (o dopo oggi, se è già scaduta)
+  const today=day0(Date.now()), base=Math.max(today,nextDue0(t));
+  if(t.kind==='interval') return addDays(base,Math.max(1,num(t.every)||7));
+  return nextDue0(Object.assign({},t,{lastDone:base+3600000,start:null})) }
+function snoozeInfo(t){ const sn=t.snooze; return sn&&num(sn.to)&&!(t.lastDone&&t.lastDone>num(sn.at))&&day0(num(sn.to))>nextDue0(t)?sn:null }
+async function setSnooze(t,to,skip){ const it=clone(t); if(to==null) delete it.snooze; else it.snooze={to:day0(to),at:Date.now(),skip:!!skip}; if(await saveItem('tasks',it)){ toast(to==null?L('Scadenza ripristinata','Due date restored'):skip?L('Saltata: prossima il ','Skipped: next on ')+fdate(to):L('Ripianificata al ','Rescheduled to ')+fdate(to)); render() } }
+function openSkip(id){ const t=S.tasks.find(x=>x.id===id); if(!t) return; const el=document.getElementById('sheet'), today=day0(Date.now()), sk=skipNext(t), sn=snoozeInfo(t);
+  const opt=(k,lbl,sub)=>`<button class="btn sec" data-sk="${k}" style="width:100%;text-align:left;margin-top:8px;display:block"><b>${lbl}</b>${sub?`<div class="small mut" style="font-weight:400">${sub}</div>`:''}</button>`;
+  el.innerHTML=`<div class="pane"><div class="row" style="justify-content:space-between"><b>${esc(t.name)}</b><button class="btn sm sec" id="skX">✕</button></div>
+    <div class="small mut" style="margin-top:4px">${L('Non la fai adesso? Scegli cosa fare: non viene registrato nulla nel diario.','Not doing it now? Choose what to do: nothing is logged in the diary.')}</div>
+    <div class="card" style="margin:10px 0 0;padding:12px"><b>📅 ${L('Ripianifica','Reschedule')}</b><div class="small mut">${L('Sposta questa scadenza al giorno che scegli','Move this due date to the day you choose')}</div>
+      <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="date" id="skD" min="${toInput(addDays(today,1)).slice(0,10)}" value="${toInput(sn&&!sn.skip?num(sn.to):addDays(today,1)).slice(0,10)}" style="flex:1"><button class="btn sm" id="skOk">${L('Conferma','Confirm')}</button></div></div>
+    ${opt('skip','⏭ '+L('Salta questa volta','Skip this time'),L('prossima: ','next: ')+fdate(sk,true))}
+    ${sn?`<button class="btn sm sec" data-sk="undo" style="width:100%;margin-top:10px">↺ ${L('Torna alla data originale','Back to the original date')}</button>`:''}</div>`;
+  el.classList.remove('hide'); el.onclick=e=>{ if(e.target===el) closeSheet() }; document.getElementById('skX').onclick=closeSheet;
+  el.querySelectorAll('[data-sk]').forEach(b=>b.onclick=()=>{ const k=b.dataset.sk; closeSheet(); if(k==='undo') setSnooze(t,null); else if(k==='skip') setSnooze(t,sk,true); else setSnooze(t,addDays(today,+k)) });
+  document.getElementById('skOk').onclick=()=>{ const v=document.getElementById('skD').value; if(!v){ toast(L('Scegli una data','Pick a date')); return } const d=new Date(v+'T00:00').getTime(); if(!(d>today)){ toast(L('Scegli un giorno da domani in poi','Pick a day from tomorrow on')); return } closeSheet(); setSnooze(t,d) } }
+function nextDue0(t){
   const today=day0(Date.now());
   if(t.kind==='interval'){ const ev=Math.max(1,num(t.every)||7), st=num(t.start)?day0(num(t.start)):null;
     if(t.lastDone&&(!st||day0(t.lastDone)>=st)) return addDays(day0(t.lastDone),ev);
@@ -1438,7 +1457,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.16.2';
+const APP_VERSION='1.16.4';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -1825,7 +1844,7 @@ const GUIDE=[
   <p>In <b>Impostazioni → Acqua del cambio</b> puoi inserire i valori di Ca, KH e Mg dell'acqua nuova. Così l'app sottrae l'effetto dei cambi dai consumi e i calcoli sono più precisi.</p>
   <p>Se il tuo metodo prevede batteri ai cambi, attiva "Reintegro batteri" in Impostazioni e indica per ogni prodotto dose, unità e ogni quanti litri vale: l'app la calcola sul tuo volume. Lasciando vuoto "ogni L" la dose è fissa. Al momento del cambio puoi comunque correggere le quantità.</p>`},
  {id:'manut',i:'🔧',t:'Manutenzione e scadenze',b:`<p>In <b>Menu → Manutenzione</b> crei le scadenze ricorrenti:</p>
-  <ul><li><b>Ogni N giorni</b>, per esempio test ogni 7 giorni;</li><li><b>Giorni fissi del mese</b>, per esempio il 15 e il 30. Nei mesi più corti vale l'ultimo giorno.</li></ul>${L(`<p>Con <b>Ogni N giorni</b> scegli anche <b>A partire dal</b>: il giorno della prima scadenza, dal calendario. Per i <b>giorni fissi</b> tocchi i giorni direttamente sul calendario del mese.</p>`,`<p>With <b>Every N days</b> you also pick <b>Starting from</b>: the day of the first due date, from the calendar. For <b>fixed days</b> you tap the days directly on the month calendar.</p>`)}
+  <ul><li><b>Ogni N giorni</b>, per esempio test ogni 7 giorni;</li><li><b>Giorni fissi del mese</b>, per esempio il 15 e il 30. Nei mesi più corti vale l'ultimo giorno.</li></ul>${L(`<p>${L('Se una scadenza non la fai, tocca <b>⏭</b> (anche nella Home): puoi <b>ripianificarla</b> scegliendo il giorno dal calendario, oppure <b>saltarla</b> e passare direttamente alla volta dopo. Non viene registrato nulla nel diario e le notifiche si spostano di conseguenza; quando la fai, il conteggio riparte normalmente.','If you are not doing a task, tap <b>⏭</b> (also on Home): you can <b>reschedule</b> it by picking the day on the calendar, or <b>skip</b> it and go straight to the next time. Nothing is logged in the diary and notifications move accordingly; when you do it, the count restarts as usual.')}</p><p>Con <b>Ogni N giorni</b> scegli anche <b>A partire dal</b>: il giorno della prima scadenza, dal calendario. Per i <b>giorni fissi</b> tocchi i giorni direttamente sul calendario del mese.</p>`,`<p>If you are not doing a task, tap <b>⏭</b> (also on Home): you can <b>reschedule</b> it by picking the day on the calendar, or <b>skip</b> it and go straight to the next time. Nothing is logged in the diary and notifications move accordingly; when you do it, the count restarts as usual.</p><p>With <b>Every N days</b> you also pick <b>Starting from</b>: the day of the first due date, from the calendar. For <b>fixed days</b> you tap the days directly on the month calendar.</p>`)}
   <p>Premi <b>Fatto</b> quando hai finito: la prossima data si ricalcola da lì e la cosa resta nel diario. Le scadenze collegate ai test o al TDS si spuntano da sole quando salvi una misura.</p>
   <p>"Crea le scadenze consigliate" prepara un punto di partenza da modificare. "Aggiungi al calendario" esporta le ricorrenze nel calendario del telefono.</p>`},
  {id:'notifiche',i:'🔔',t:'Notifiche',b:`<p>In <b>Impostazioni → Notifiche</b>:</p>
@@ -2371,7 +2390,7 @@ function vHome(){
   const ltds=lastEv('tds'); const tdsBad=ltds&&num(ltds.tds)>=(num(S.settings.tdsMax)||3);
   if(soon.length||tdsBad||sal.length){
     bt+=`<div class="card"><h2>Da fare</h2><div class="list">`;
-    for(const t of soon) bt+=`<div class="it"><div class="body"><b>${esc(t.name)}</b>${t.bacter?`<div class="small mut">${bacterTxt()}</div>`:''}</div><div>${dueBadge(t)}</div></div>`;
+    for(const t of soon) bt+=`<div class="it"><div class="body"><b>${esc(t.name)}</b>${t.bacter?`<div class="small mut">${bacterTxt()}</div>`:''}</div><div class="row" style="gap:6px;flex-wrap:nowrap;align-items:center">${dueBadge(t)}<button class="btn sm sec" data-skip="${t.id}" title="${L('Ripianifica o salta','Reschedule or skip')}" style="padding:4px 9px">⏭</button></div></div>`;
     if(tdsBad) bt+=`<div class="it"><div class="body"><b style="color:var(--bad)">Osmosi: TDS ${fmt(num(ltds.tds),0)} ppm</b><div class="small mut">Raggiunta la soglia: cambia le resine</div></div></div>`;
     for(const {it,i} of sal) bt+=`<div class="it" data-go="scorte" style="cursor:pointer"><div class="body"><b>📦 ${esc(it.name)}</b><div class="small mut">${i.days!=null&&i.days<7?`finisce tra circa ${fmt(Math.max(0,i.days),0)} giorni`:''}${i.days!=null&&i.days<7&&i.expDays!=null&&i.expDays<15?' · ':''}${i.expDays!=null&&i.expDays<15?(i.expDays<0?'scaduto':`scade tra ${i.expDays} giorni`):''}</div></div></div>`;
     bt+=`</div><button class="btn sm sec" data-go="manut" style="margin-top:8px">Apri manutenzione</button></div>`;
@@ -2554,8 +2573,8 @@ function vManut(){
   const T=[...S.tasks].sort((a,b)=>nextDue(a)-nextDue(b));
   h+=`<div class="list">`;
   for(const t of T){
-    h+=`<div class="it" style="flex-wrap:wrap"><div class="body"><b>${esc(t.name)}</b>${notifOn()&&t.notify?' <span title="Notifica attiva">🔔</span>':''}<div class="small mut">${t.gear&&S.gear.find(g=>g.id===t.gear)?'🔌 '+esc(S.gear.find(g=>g.id===t.gear).name)+' · ':''}${cadence(t)}${t.lastDone?` · ultima ${fdate(t.lastDone)}`:''}${t.auto==='test'?' · si spunta salvando un test':''}${t.auto==='tds'?' · si spunta salvando un TDS':''}</div>${t.bacter?`<div class="small">${bacterTxt()}</div>`:''}<div style="margin-top:4px">${dueBadge(t)}</div></div>
-      <div class="acts"><button class="btn sm" data-done="${t.id}">Fatto</button><button class="btn sm sec" data-etask="${t.id}">✎</button>${delBtn('tasks',t.id)}</div>`;
+    h+=`<div class="it" style="flex-wrap:wrap"><div class="body"><b>${esc(t.name)}</b>${notifOn()&&t.notify?' <span title="Notifica attiva">🔔</span>':''}<div class="small mut">${t.gear&&S.gear.find(g=>g.id===t.gear)?'🔌 '+esc(S.gear.find(g=>g.id===t.gear).name)+' · ':''}${cadence(t)}${t.lastDone?` · ultima ${fdate(t.lastDone)}`:''}${(()=>{ const sn=snoozeInfo(t); return sn?` · <span style="color:var(--warn,#f4b942)">${sn.skip?L('saltata','skipped'):L('ripianificata','rescheduled')}</span>`:'' })()}${t.auto==='test'?' · si spunta salvando un test':''}${t.auto==='tds'?' · si spunta salvando un TDS':''}</div>${t.bacter?`<div class="small">${bacterTxt()}</div>`:''}<div style="margin-top:4px">${dueBadge(t)}</div></div>
+      <div class="acts"><button class="btn sm" data-done="${t.id}">Fatto</button><button class="btn sm sec" data-skip="${t.id}" title="${L('Ripianifica o salta','Reschedule or skip')}">⏭</button><button class="btn sm sec" data-etask="${t.id}">✎</button>${delBtn('tasks',t.id)}</div>`;
     if(doneOpen===t.id && t.wc){
       h+=`<form id="fDone" data-id="${t.id}" style="width:100%;margin-top:8px;background:var(--card2);padding:10px;border-radius:10px">
         <div class="row"><div class="f"><label>Litri cambiati</label><input name="liters" inputmode="decimal" value="${fmt(vol()*0.1,1)}"></div><div class="f"><label>Data</label><input type="datetime-local" name="ts" value="${toInput(Date.now())}"></div></div>
@@ -2934,7 +2953,7 @@ function bind(){
     if(photoSel){ const i=photoSel.indexOf(id); if(i>=0) photoSel.splice(i,1); else photoSel.push(id);
       if(photoSel.length===2){ const [x,y]=photoSel; photoSel=null; render(); openCompare(x,y); return } render(); return }
     openViewer(id) });
-  bindSync(); bindAnimali(); bindNotif(); bindGuida(); bindAI(); bindStockGear(); bindPro(); bindCatalog(); bindPDF(); bindAIExp(); bindBadge(); bindFeedback(); bindDrive(); bindHomeCfg(); bindSpese(); bindFeed(); bindICP();
+  bindSync(); bindAnimali(); bindNotif(); bindGuida(); bindAI(); bindStockGear(); bindPro(); bindCatalog(); bindPDF(); bindAIExp(); bindBadge(); bindFeedback(); app.querySelectorAll('[data-skip]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); openSkip(b.dataset.skip) }); bindDrive(); bindHomeCfg(); bindSpese(); bindFeed(); bindICP();
   const wg=document.getElementById('wGo'), wx=document.getElementById('wX');
   const wn=document.getElementById('wName'); if(wn) wn.onchange=()=>setUserName(wn.value);
   if(wg) wg.onclick=async()=>{ if(wn) setUserName(wn.value); S.settings=Object.assign(clone(S.settings),{welcomed:true}); await saveSettings(); go('impostazioni') };
