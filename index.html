@@ -1444,7 +1444,7 @@ function gearForm(){
   const g=gearEdit;
   return `<div class="card"><h2>${g.id?'Modifica apparecchio':'Nuovo apparecchio'}</h2><form id="fGr">
     <div class="row"><div class="f" style="flex:2"><label>Nome</label><input name="name" value="${esc(g.name||'')}" placeholder="es. Jebao SLW-10"></div><div class="f"><label>Tipo</label><select name="type">${Object.entries(GEAR_T).map(([k,l])=>`<option value="${k}" ${(g.type||'pump')===k?'selected':''}>${l}</option>`).join('')}</select></div></div>
-    <div class="row" style="margin-top:8px"><div class="f"><label>Marca / modello</label><input name="brand" value="${esc(g.brand||'')}"></div><div class="f"><label>Prezzo €</label><input name="price" inputmode="decimal" value="${num(g.price)!=null?String(g.price).replace('.',','):''}"></div></div>
+    <div class="row" style="margin-top:8px"><div class="f"><label>Marca / modello</label><input name="brand" value="${esc(g.brand||'')}"></div><div class="f"><label>Prezzo €</label><input name="price" inputmode="decimal" value="${num(g.price)!=null?String(g.price).replace('.',','):''}"></div></div><div class="small mut" style="margin-top:4px">💶 ${expOf('gear:'+g.id)?L('Collegato alle Spese 🔗: se cambi il prezzo si aggiorna anche lì.','Linked to Expenses 🔗: if you change the price it updates there too.'):L('Se indichi il prezzo, viene aggiunto da solo anche nelle Spese.','If you enter a price, it is also added to Expenses automatically.')}</div>
     <div class="row" style="margin-top:8px"><div class="f"><label>Data acquisto</label><input type="date" name="purchased" value="${g.purchased?toInput(g.purchased).slice(0,10):''}"></div><div class="f"><label>Garanzia fino al</label><input type="date" name="warranty" value="${num(g.warranty)?toInput(num(g.warranty)).slice(0,10):''}"></div></div>
     <div class="f" style="margin-top:8px"><label>Note</label><input name="note" value="${esc(g.note||'')}" placeholder="impostazioni, posizione, ricambi…"></div>
     <div class="row" style="margin-top:10px"><button class="btn" type="submit">Salva</button><button class="btn sec" type="button" id="grCancel">Annulla</button></div></form></div>`;
@@ -1488,7 +1488,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.16.6';
+const APP_VERSION='1.16.7';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2109,6 +2109,7 @@ function lvForm(){
     <div class="row" style="margin-top:8px"><div class="f" style="flex:2"><label>Provenienza</label><input name="source" value="${esc(x.source||'')}" placeholder="negozio, talea da…, scambio"></div>
       <div class="f"><label>Prezzo totale €</label><input name="price" inputmode="decimal" value="${num(x.price)!=null?String(num(x.price)).replace('.',','):''}"></div>
       <div class="f" style="max-width:80px"><label>Quantità</label><input name="qty" inputmode="numeric" value="${esc(String(x.qty||1))}"></div></div>
+    <div class="small mut" style="margin-top:4px">💶 ${expOf('lv:'+x.id)?L('Collegato alle Spese 🔗: se cambi il prezzo si aggiorna anche lì.','Linked to Expenses 🔗: if you change the price it updates there too.'):L('Se indichi il prezzo, viene aggiunto da solo anche nelle Spese.','If you enter a price, it is also added to Expenses automatically.')}</div>
     ${isNew?'':`<div class="row" style="margin-top:8px"><div class="f"><label>Stato</label><select name="status" id="lvSt">${Object.entries(LV_ST).map(([k,l])=>`<option value="${k}" ${st===k?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="f ${st==='alive'?'hide':''}" id="lvEndF"><label>Dal</label><input type="date" name="endTs" value="${toInput(x.endTs||Date.now()).slice(0,10)}"></div></div>`}
     <div class="f" style="margin-top:8px"><label>Note</label><input name="note" value="${esc(x.note||'')}" placeholder="posizione in vasca, acclimatazione, alimentazione…"></div>
