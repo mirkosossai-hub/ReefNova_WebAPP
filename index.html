@@ -300,6 +300,8 @@ async function saveItem(coll,item){
   return true;
 }
 async function delItem(coll,id){
+  if(coll==='livestock'||coll==='gear'){ const ex=expOf((coll==='livestock'?'lv:':'gear:')+id); if(ex) await delItem('expenses',ex.id) }
+  if(coll==='expenses'){ const ex=(S.expenses||[]).find(e=>e.id===id); if(ex&&ex.ref){ const [k,rid]=ex.ref.split(':'), c=k==='lv'?'livestock':'gear', r=(S[c]||[]).find(x=>x.id===rid); if(r&&num(r.price)) await saveItem(c,Object.assign(clone(r),{price:null})) } }
   if(S.mode==='db'){ try{ await base.collection(coll).doc(id).delete() }catch(e){ handleErr(e) } }
   else{ S[coll]=S[coll].filter(x=>x.id!==id); lsSave(); enqueue(coll,id,'del'); render() }
   if(coll==='tasks') scheduleNotif();
@@ -317,7 +319,7 @@ function handleErr(e){
 }
 
 async function initStore(){
-  lsLoad(); S.ready=true; render();
+  lsLoad(); S.ready=true; render(); setTimeout(()=>migrateLinkedExp().catch(()=>{}),1500);
   try{
     if(!window.claude||!window.claude.use) return;
     const [db,user]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
@@ -714,7 +716,7 @@ async function switchTank(id){
   if(id===curTank()) return;
   lsSave(); try{ localStorage.setItem('reeflog.curTank',id) }catch(e){}
   lsLoad(); await loadPhotos(); aiLoad(); lvEdit=null; editTest=null; editTask=null; doneOpen=null; photoSel=null; shotPick=false;
-  closeSheet(); render(); scheduleNotif(); toast(tankName(id));
+  closeSheet(); render(); scheduleNotif(); toast(tankName(id)); setTimeout(()=>migrateLinkedExp().catch(()=>{}),800);
 }
 function openTanks(){
   const el=document.getElementById('sheet'), T=tanks(), ct=curTank();
@@ -1123,13 +1125,25 @@ function euro(v){ return (Math.round((v||0)*100)/100).toLocaleString(LOC,{minimu
 function expFrom(r){ const d=new Date(); if(r==='m') return new Date(d.getFullYear(),d.getMonth(),1).getTime(); if(r==='y') return new Date(d.getFullYear(),0,1).getTime(); return -Infinity }
 function expCat(id){ return EXP_CAT.find(c=>c[0]===id)||EXP_CAT[EXP_CAT.length-1] }
 async function addExpense(o){ return saveItem('expenses',Object.assign({id:uid(),ts:Date.now(),cat:'other',desc:'',amount:0},o)) }
+// Spese ⇄ Animali e coralli / Attrezzatura: una sola registrazione, collegata dai due lati (ref = 'lv:id' o 'gear:id')
+function expOf(ref){ return (S.expenses||[]).find(e=>e.ref===ref) }
+async function syncExp(ref,cat,desc,amount,ts){ const ex=expOf(ref);
+  if(!(amount>0)){ if(ex) await delItem('expenses',ex.id); return }
+  const it=Object.assign(ex?clone(ex):{id:uid(),src:ref.split(':')[0]},{ref,cat,desc,amount:Math.round(amount*100)/100,ts});
+  if(!ex||ex.amount!==it.amount||ex.desc!==it.desc||ex.ts!==it.ts||ex.cat!==it.cat) await saveItem('expenses',it) }
+function lvExpDesc(x){ return x.name+(num(x.qty)>1?' ×'+x.qty:'') }
+async function migrateLinkedExp(){ if(S.settings.expLinkMig) return; let n=0; // schede già esistenti con prezzo → in Spese (se non c'è già una spesa uguale)
+  const same=(cat,amt,ts)=>(S.expenses||[]).some(e=>!e.ref&&e.cat===cat&&Math.abs((num(e.amount)||0)-amt)<0.005&&Math.abs(day0(e.ts)-day0(ts))<=DAY);
+  for(const x of S.livestock||[]) if(num(x.price)>0&&!expOf('lv:'+x.id)&&!same('live',num(x.price),x.ts)){ await syncExp('lv:'+x.id,'live',lvExpDesc(x),num(x.price),x.ts); n++ }
+  for(const g of S.gear||[]) if(num(g.price)>0&&!expOf('gear:'+g.id)){ const old=(S.expenses||[]).find(e=>!e.ref&&e.src==='gear'&&e.cat==='gear'&&Math.abs((num(e.amount)||0)-num(g.price))<0.005); if(old) await saveItem('expenses',Object.assign(clone(old),{ref:'gear:'+g.id})); else if(!same('gear',num(g.price),g.purchased||g.ts||Date.now())){ await syncExp('gear:'+g.id,'gear',[g.brand,g.name].filter(Boolean).join(' '),num(g.price),g.purchased||Date.now()); n++ } }
+  S.settings.expLinkMig=1; await saveSettings(); return n }
 function vSpese(){
-  const E=S.expenses||[], now=Date.now(), from=expFrom(expRange), L=E.filter(e=>e.ts>=from).sort((a,b)=>b.ts-a.ts);
-  const tot=L.reduce((s,e)=>s+(num(e.amount)||0),0), tm=E.filter(e=>e.ts>=expFrom('m')).reduce((s,e)=>s+(num(e.amount)||0),0), ty=E.filter(e=>e.ts>=expFrom('y')).reduce((s,e)=>s+(num(e.amount)||0),0);
+  const E=S.expenses||[], now=Date.now(), from=expFrom(expRange), EL=E.filter(e=>e.ts>=from).sort((a,b)=>b.ts-a.ts);
+  const tot=EL.reduce((s,e)=>s+(num(e.amount)||0),0), tm=E.filter(e=>e.ts>=expFrom('m')).reduce((s,e)=>s+(num(e.amount)||0),0), ty=E.filter(e=>e.ts>=expFrom('y')).reduce((s,e)=>s+(num(e.amount)||0),0);
   const first=E.length?Math.min(...E.map(e=>e.ts)):now, months=Math.max(1,(new Date(now).getFullYear()-new Date(first).getFullYear())*12+new Date(now).getMonth()-new Date(first).getMonth()+1), avg=E.reduce((s,e)=>s+(num(e.amount)||0),0)/months;
   let h=`<div class="card"><div class="chips" style="margin:0 0 10px">${[['m','Questo mese'],['y','Quest\'anno'],['all','Tutto']].map(([k,l])=>`<button class="chip ${expRange===k?'on':''}" data-exr="${k}">${l}</button>`).join('')}</div>
-    <div class="big" style="font-size:28px">${euro(tot)}</div><div class="small mut">${L.length} ${L.length===1?'spesa':'spese'} · mese ${euro(tm)} · anno ${euro(ty)} · media ${euro(avg)}/mese</div>`;
-  const byCat={}; for(const e of L) byCat[e.cat||'other']=(byCat[e.cat||'other']||0)+(num(e.amount)||0);
+    <div class="big" style="font-size:28px">${euro(tot)}</div><div class="small mut">${EL.length} ${EL.length===1?'spesa':'spese'} · mese ${euro(tm)} · anno ${euro(ty)} · media ${euro(avg)}/mese</div>`;
+  const byCat={}; for(const e of EL) byCat[e.cat||'other']=(byCat[e.cat||'other']||0)+(num(e.amount)||0);
   const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]), mx=cats.length?cats[0][1]:1;
   if(cats.length){ h+=`<div style="margin-top:12px">`; for(const [c,v] of cats){ const C=expCat(c); h+=`<div style="margin:7px 0"><div class="row small" style="justify-content:space-between"><span>${C[1]} ${C[2]}</span><b>${euro(v)}</b></div><div style="height:7px;background:#0a1a24;border-radius:5px;overflow:hidden;margin-top:3px"><div style="height:100%;width:${Math.max(3,100*v/mx)}%;background:var(--acc)"></div></div></div>` } h+=`</div>` }
   h+=`<button class="btn" id="exAdd" style="width:100%;margin-top:10px">+ Aggiungi spesa</button></div>`;
@@ -1137,10 +1151,14 @@ function vSpese(){
     h+=`<div class="card"><h2>${x.id?'Modifica spesa':'Nuova spesa'}</h2><form id="fEx"><div class="row"><div class="f"><label>Data</label><input type="date" name="d" value="${toInput(x.ts||now).slice(0,10)}"></div><div class="f"><label>Importo (€)</label><input name="amount" inputmode="decimal" placeholder="es. 24,90" value="${num(x.amount)!=null?String(x.amount).replace('.',','):''}"></div></div>
       <div class="f" style="margin-top:8px"><label>Categoria</label><select name="cat">${EXP_CAT.map(c=>`<option value="${c[0]}" ${(x.cat||'supp')===c[0]?'selected':''}>${c[1]} ${c[2]}</option>`).join('')}</select></div>
       <div class="f" style="margin-top:8px"><label>Descrizione</label><input name="desc" placeholder="es. Sale Red Sea 7 kg" value="${esc(x.desc||'')}"></div>
+      ${x.ref?`<div class="small" style="margin-top:8px;color:var(--acc)">🔗 ${x.ref.startsWith('lv:')?L('Collegata alla scheda in Animali e coralli: importo, nome e data si aggiornano anche lì.','Linked to the card in Livestock: amount, name and date are updated there too.'):L('Collegata all\'apparecchio in Attrezzatura: importo, nome e data si aggiornano anche lì.','Linked to the device in Equipment: amount, name and date are updated there too.')}</div>`
+      :`<div id="exLink" class="${['live','gear'].includes(x.cat||'supp')?'':'hide'}" style="margin-top:10px"><label class="row" style="gap:8px;align-items:center;flex-wrap:nowrap"><input type="checkbox" name="mk" checked style="width:auto"> <span id="exLinkT">${(x.cat||'')==='gear'?L('Aggiungi anche in Attrezzatura','Also add to Equipment'):L('Aggiungi anche in Animali e coralli','Also add to Livestock')}</span></label>
+        <div class="row" style="margin-top:6px"><div class="f" id="exLvCat"><label>${L('Categoria','Category')}</label><select name="lvcat">${Object.entries(LV_CAT).map(([k,v])=>`<option value="${k}" ${k==='inv'?'selected':''}>${v[0]} ${v[1]}</option>`).join('')}</select></div><div class="f" id="exGrT"><label>${L('Tipo','Type')}</label><select name="grtype">${Object.entries(GEAR_T).map(([k,v])=>`<option value="${k}" ${k==='other'?'selected':''}>${v}</option>`).join('')}</select></div><div class="f" style="max-width:90px" id="exQty"><label>${L('Quantità','Qty')}</label><input name="qty" inputmode="numeric" value="1"></div></div>
+        <div class="small mut" style="margin-top:4px">${L('Così non devi registrarla due volte: la scheda viene creata con questo prezzo e resta collegata alla spesa.','So you don\'t record it twice: the card is created with this price and stays linked to the expense.')}</div></div>`}
       <div class="row" style="margin-top:10px"><button class="btn" type="submit">Salva</button><button class="btn sec" type="button" id="exCancel">Annulla</button></div></form></div>` }
   h+=`<div class="card"><h2>Elenco</h2>`;
-  if(!L.length) h+=`<div class="small mut">Nessuna spesa in questo periodo. Le confezioni nuove registrate in Scorte con il prezzo vengono aggiunte qui da sole.</div>`;
-  else{ h+=`<div class="list">`; for(const e of L){ const C=expCat(e.cat); h+=`<div class="it"><div class="body"><b>${C[1]} ${esc(e.desc||C[2])}</b><div class="small mut">${fdate(e.ts,true)} · ${C[2]}</div></div><div style="text-align:right"><b>${euro(num(e.amount))}</b><div class="acts" style="margin-top:4px"><button class="btn sm sec" data-exed="${e.id}">✎</button>${delBtn('expenses',e.id)}</div></div></div>` } h+=`</div>` }
+  if(!EL.length) h+=`<div class="small mut">Nessuna spesa in questo periodo. Le confezioni nuove registrate in Scorte con il prezzo vengono aggiunte qui da sole.</div>`;
+  else{ h+=`<div class="list">`; for(const e of EL){ const C=expCat(e.cat); h+=`<div class="it"><div class="body"><b>${C[1]} ${esc(e.desc||C[2])}</b><div class="small mut">${fdate(e.ts,true)} · ${C[2]}${e.ref?' · 🔗 '+(e.ref.startsWith('lv:')?L('Animali e coralli','Livestock'):L('Attrezzatura','Equipment')):''}</div></div><div style="text-align:right"><b>${euro(num(e.amount))}</b><div class="acts" style="margin-top:4px"><button class="btn sm sec" data-exed="${e.id}">✎</button>${delBtn('expenses',e.id)}</div></div></div>` } h+=`</div>` }
   return h+`</div>`;
 }
 function bindSpese(){
@@ -1148,9 +1166,22 @@ function bindSpese(){
   const a=document.getElementById('exAdd'); if(a) a.onclick=()=>{ expEdit={}; render(); setTimeout(()=>document.getElementById('fEx')?.scrollIntoView({behavior:'smooth'}),50) };
   document.querySelectorAll('[data-exed]').forEach(b=>b.onclick=()=>{ expEdit=clone((S.expenses||[]).find(e=>e.id===b.dataset.exed)||{}); render(); setTimeout(()=>document.getElementById('fEx')?.scrollIntoView({behavior:'smooth'}),50) });
   const c=document.getElementById('exCancel'); if(c) c.onclick=()=>{ expEdit=null; render() };
-  const f=document.getElementById('fEx'); if(f) f.onsubmit=async e=>{ e.preventDefault(); const o=formVals(f); const amt=num(o.amount); if(!(amt>0)){ toast('Indica l\'importo'); return }
-    const ts=o.d?new Date(o.d+"T12:00").getTime():Date.now(); const it=Object.assign(clone(expEdit),{id:expEdit.id||uid(),ts,amount:Math.round(amt*100)/100,cat:o.cat||'other',desc:(o.desc||'').trim()});
-    if(await saveItem('expenses',it)){ expEdit=null; toast('Spesa salvata'); render() } };
+  const f=document.getElementById('fEx');
+  if(f){ const cs=f.querySelector('[name=cat]'), lk=document.getElementById('exLink');
+    const syl=()=>{ if(!lk) return; const c=cs.value; lk.classList.toggle('hide',!['live','gear'].includes(c)); document.getElementById('exLinkT').textContent=c==='gear'?L('Aggiungi anche in Attrezzatura','Also add to Equipment'):L('Aggiungi anche in Animali e coralli','Also add to Livestock'); document.getElementById('exLvCat').classList.toggle('hide',c!=='live'); document.getElementById('exQty').classList.toggle('hide',c!=='live'); document.getElementById('exGrT').classList.toggle('hide',c!=='gear') };
+    cs.onchange=syl; syl();
+    f.onsubmit=async e=>{ e.preventDefault(); const o=formVals(f); const amt=num(o.amount); if(!(amt>0)){ toast('Indica l\'importo'); return }
+    const ts=o.d?new Date(o.d+"T12:00").getTime():Date.now(); const desc=(o.desc||'').trim(); const it=Object.assign(clone(expEdit),{id:expEdit.id||uid(),ts,amount:Math.round(amt*100)/100,cat:o.cat||'other',desc});
+    const mk=f.querySelector('[name=mk]');
+    if(!it.ref&&mk&&mk.checked&&['live','gear'].includes(it.cat)){ if(!desc){ toast(L('Scrivi la descrizione: diventa il nome della scheda','Write a description: it becomes the card name')); return }
+      if(it.cat==='live'){ const q=Math.max(1,Math.round(num(o.qty)||1)), x={id:uid(),name:desc,species:'',cat:o.lvcat||'inv',ts,source:'',price:it.amount,qty:q,note:'',status:'alive'};
+        if(!await saveItem('livestock',x)) return; await saveItem('events',{id:uid(),ts,type:'live',note:`Inserito: ${desc}${q>1?' ×'+q:''}`}); it.ref='lv:'+x.id; it.desc=lvExpDesc(x) }
+      else { const g={id:uid(),name:desc,type:o.grtype||'other',brand:'',price:it.amount,purchased:ts,warranty:null,note:''}; if(!await saveItem('gear',g)) return; it.ref='gear:'+g.id }
+      it.src=it.ref.split(':')[0] }
+    const wasNew=!expEdit.id; if(!await saveItem('expenses',it)) return;
+    if(it.ref){ const [k,rid]=it.ref.split(':'), c=k==='lv'?'livestock':'gear', r=(S[c]||[]).find(x=>x.id===rid);
+      if(r&&expEdit.id){ const u=clone(r); u.price=it.amount; if(c==='livestock'){ u.name=it.desc.replace(/ ×\d+$/,'')||u.name; u.ts=ts } else u.purchased=ts; await saveItem(c,u) } }
+    expEdit=null; toast(it.ref&&wasNew?(it.ref.startsWith('lv:')?L('Spesa salvata · aggiunta anche in Animali e coralli','Expense saved · also added to Livestock'):L('Spesa salvata · aggiunta anche in Attrezzatura','Expense saved · also added to Equipment')):'Spesa salvata'); render() } }
 }
 
 /* ---------- Alimentazione (base) ---------- */
@@ -1453,11 +1484,11 @@ function bindStockGear(){
   if(g){ document.getElementById('grCancel').onclick=()=>{ gearEdit=null; render() };
     g.onsubmit=async e=>{ e.preventDefault(); const o=formVals(g); if(!(o.name||'').trim()){ toast('Inserisci il nome'); return }
       const it=Object.assign(clone(gearEdit),{id:gearEdit.id||uid(),name:o.name.trim(),type:o.type,brand:(o.brand||'').trim(),price:num(o.price),purchased:d2ts(o.purchased),warranty:d2ts(o.warranty),note:(o.note||'').trim()});
-      const isNewG=!gearEdit.id; if(await saveItem('gear',it)){ if(isNewG&&num(it.price)>0) await addExpense({ts:it.purchased||Date.now(),cat:'gear',desc:[it.brand,it.name].filter(Boolean).join(' '),amount:num(it.price),src:'gear'}); gearEdit=null; toast(isNewG&&num(it.price)>0?'Apparecchio salvato · aggiunto alle Spese':'Apparecchio salvato'); render() } } }
+      const isNewG=!gearEdit.id; if(await saveItem('gear',it)){ await syncExp('gear:'+it.id,'gear',[it.brand,it.name].filter(Boolean).join(' '),num(it.price)||0,it.purchased||it.ts||Date.now()); gearEdit=null; toast(isNewG&&num(it.price)>0?'Apparecchio salvato · aggiunto alle Spese':'Apparecchio salvato'); render() } } }
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.16.5';
+const APP_VERSION='1.16.6';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -1886,7 +1917,7 @@ const GUIDE=[
  {id:'icp',i:'🔬',t:'Analisi ICP (Pro)',b:`<p>In <b>Menu → Analisi ICP</b> registri le analisi di laboratorio (Triton, ATI, Fauna Marin, Oceamo…). Con <b>✨ Compila da foto o PDF</b> l'assistente AI legge il referto e compila i valori: controllali e salva.</p>
   <p>Ogni elemento è colorato rispetto ai valori di riferimento per acquari di barriera (fonte: Fauna Marin Lab) e mostra la variazione rispetto all'analisi precedente; toccalo per il grafico nel tempo. <b>✨ Commento AI</b> spiega cosa è fuori posto e cosa verificare; <b>Copia nei test</b> porta calcio, magnesio, potassio, KH, nitrati e fosfati nei test normali. Ogni laboratorio usa range leggermente diversi: in caso di dubbio vale il referto.</p>`},
  {id:'spese',i:'💶',t:'Spese',b:`<p>In <b>Menu → Spese</b> registri quanto spendi: data, importo, categoria (sale, integratori, animali e coralli, attrezzatura, test, cibo, consumabili, energia, altro) e una descrizione. In alto vedi il totale del mese, dell'anno o di sempre, la media mensile e la ripartizione per categoria.</p>
-  <p>Alcune spese si aggiungono da sole: in <b>Scorte</b>, se indichi il prezzo della confezione, ogni <b>Nuova confezione</b> finisce nelle Spese; in <b>Attrezzatura</b>, un apparecchio nuovo con prezzo viene registrato alla data di acquisto. Puoi sempre correggerle o eliminarle.</p>`},
+  <p>Alcune spese si aggiungono da sole: in <b>Scorte</b>, se indichi il prezzo della confezione, ogni <b>Nuova confezione</b> finisce nelle Spese; in <b>Attrezzatura</b>, un apparecchio nuovo con prezzo viene registrato alla data di acquisto. Puoi sempre correggerle o eliminarle.</p>${L(`<p><b>Animali, coralli e attrezzatura sono collegati alle Spese</b>, così li registri una volta sola. Se metti il prezzo nella scheda di un animale, di un corallo o di un apparecchio, la spesa compare qui da sola. Al contrario, se aggiungi una spesa con categoria <b>Animali e coralli</b> o <b>Attrezzatura</b>, lascia spuntato <b>Aggiungi anche in…</b>: la scheda viene creata con quel nome e quel prezzo. Le spese collegate hanno il simbolo 🔗: se cambi l'importo da una parte si aggiorna anche dall'altra, e se elimini la spesa la scheda resta, senza prezzo.</p>`,`<p><b>Livestock and equipment are linked to Expenses</b>, so you record them only once. If you enter a price on a fish, coral or device card, the expense appears here by itself. The other way round, if you add an expense in the <b>Livestock</b> or <b>Equipment</b> category, leave <b>Also add to…</b> ticked: the card is created with that name and price. Linked expenses show 🔗: change the amount on one side and the other updates too; if you delete the expense, the card stays, without a price.</p>`)}`},
  {id:'eventi',i:'📌',t:'Eventi sui grafici',b:`${L(`<p>Sopra i grafici dei parametri compaiono delle icone sulla linea del tempo, solo dove c'entrano: 💧 cambio d'acqua su tutti i parametri; 🧪 variazione di dosaggio e 💉 dose manuale su KH, calcio e magnesio; 🐠 inserimento di animali o coralli, 🥀 animale o corallo perso (↗️ se ceduto) e 🍤 pasti, compreso il cibo per coralli, su nitrati, fosfati, nitriti e ammoniaca. Le manutenzioni e le note del diario non compaiono. Tocca un'icona per vedere data e dettagli.</p>`,`<p>Icons appear above the parameter charts on the timeline, only where they matter: 💧 water change on all parameters; 🧪 dosing change and 💉 manual dose on KH, calcium and magnesium; 🐠 new fish or coral, 🥀 fish or coral lost (↗️ if given away) and 🍤 feedings, coral food included, on nitrate, phosphate, nitrite and ammonia. Maintenance and diary notes are not shown. Tap an icon to see date and details.</p>`)}
   <p>Servono a capire il perché di una variazione: se i nitrati salgono e poco prima c'è un 🐠, o il KH scende dopo un 🧪. Il pulsante <b>📌 Eventi</b> in cima ai grafici le mostra o le nasconde.</p>`},
  {id:'homecfg',i:'⚙',t:'Personalizzare la Home',b:`<p>Da <b>Menu → Personalizza la Home</b>, o dal pulsante in fondo alla Home, apri la personalizzazione. Lì scegli quali riquadri vedere (foto della vasca, avvio, report settimanale AI, da fare, ultimi valori, dosaggio) e li riordini con le frecce ↑ ↓. Le modifiche si salvano subito.</p>
@@ -2101,6 +2132,7 @@ function bindAnimali(){
     if(!isNew){ x.status=o.status||'alive'; x.endTs= x.status==='alive'? null : dateToTs(o.endTs,Date.now()) } else x.status='alive';
     if(lvPendingPhoto){ const pid=uid(); await putPhoto({id:pid,ts:Date.now(),note:x.name,thumb:lvPendingPhoto.thumb,blob:lvPendingPhoto.blob,lv:x.id}); if(x.photo) await delPhoto(x.photo); x.photo=pid; await loadPhotos() }
     if(!await saveItem('livestock',x)) return;
+    await syncExp('lv:'+x.id,'live',lvExpDesc(x),num(x.price)||0,x.ts);
     if(isNew) await saveItem('events',{id:uid(),ts:x.ts,type:'live',note:`Inserito: ${x.name}${x.qty>1?' ×'+x.qty:''}${x.source?' ('+x.source+')':''}`});
     lvEdit=null; lvPendingPhoto=null; toast('Scheda salvata'); render() };
 }
