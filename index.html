@@ -1099,9 +1099,9 @@ function chartEvents(from,to){
   for(const e of S.events){ if(!inR(e.ts)) continue;
     if(e.type==='wc') out.push({ts:e.ts,r:'all',i:'💧',c:'#2ec4d6',t:`Cambio acqua ${fmt(num(e.liters)||0,1)} L${e.note?' · '+e.note:''}`});
     else if(e.type==='live') out.push({ts:e.ts,r:'nut',i:'🐠',c:'#f59e0b',t:e.note||'Inserimento in vasca'});
-    else if(e.type==='maint') out.push({ts:e.ts,r:'nut',i:'🔧',c:'#8aa7b6',t:e.note||'Manutenzione'});
     else if(e.type==='dose') out.push({ts:e.ts,r:'tri',i:'💉',c:'#f472b6',t:'Dose manuale'+(e.note?' · '+e.note:'')});
   }
+  for(const x of S.livestock||[]) if((x.status||'alive')!=='alive'&&num(x.endTs)&&inR(x.endTs)) out.push({ts:x.endTs,r:'nut',i:x.status==='dead'?'🥀':'↗️',c:x.status==='dead'?'#ef5d5d':'#8aa7b6',t:`${x.status==='dead'?L('Perso','Lost'):L('Ceduto','Given away')}: ${x.name}${num(x.qty)>1?' ×'+x.qty:''}`});
   if(lsGet('reeflog.chartFeed')==='1') for(const f of (S.feeds||[])) if(inR(f.ts)) out.push({ts:f.ts,r:'nut',i:'🍤',c:'#fb923c',t:`Pasto: ${f.food}${num(f.qty)?' '+fmt(num(f.qty),1)+' '+(f.unit||''):''} (${(FEED_WHO[f.who]||FEED_WHO.fish)[1].toLowerCase()})`});
   const D=[...S.doses].sort(byTs); D.forEach((d,k)=>{ if(!inR(d.ts)) return; const p=D[k-1]; out.push({ts:d.ts,r:'tri',i:'🧪',c:'#a78bfa',t:`Dosaggio: ${p?doseTxt(p)+' → ':''}${doseTxt(d)}${d.note?' · '+d.note:''}`}) });
   return out.sort(byTs);
@@ -1457,7 +1457,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.16.4';
+const APP_VERSION='1.16.5';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -1887,7 +1887,7 @@ const GUIDE=[
   <p>Ogni elemento è colorato rispetto ai valori di riferimento per acquari di barriera (fonte: Fauna Marin Lab) e mostra la variazione rispetto all'analisi precedente; toccalo per il grafico nel tempo. <b>✨ Commento AI</b> spiega cosa è fuori posto e cosa verificare; <b>Copia nei test</b> porta calcio, magnesio, potassio, KH, nitrati e fosfati nei test normali. Ogni laboratorio usa range leggermente diversi: in caso di dubbio vale il referto.</p>`},
  {id:'spese',i:'💶',t:'Spese',b:`<p>In <b>Menu → Spese</b> registri quanto spendi: data, importo, categoria (sale, integratori, animali e coralli, attrezzatura, test, cibo, consumabili, energia, altro) e una descrizione. In alto vedi il totale del mese, dell'anno o di sempre, la media mensile e la ripartizione per categoria.</p>
   <p>Alcune spese si aggiungono da sole: in <b>Scorte</b>, se indichi il prezzo della confezione, ogni <b>Nuova confezione</b> finisce nelle Spese; in <b>Attrezzatura</b>, un apparecchio nuovo con prezzo viene registrato alla data di acquisto. Puoi sempre correggerle o eliminarle.</p>`},
- {id:'eventi',i:'📌',t:'Eventi sui grafici',b:`<p>Sopra i grafici dei parametri compaiono delle icone sulla linea del tempo, solo dove c'entrano: 💧 cambio d'acqua su tutti i parametri; 🧪 variazione di dosaggio e 💉 dose manuale su KH, calcio e magnesio; 🐠 inserimento di animali o coralli, 🔧 manutenzione e 🍤 pasti su nitrati, fosfati, nitriti e ammoniaca. Le note del diario non compaiono. Tocca un'icona per vedere data e dettagli.</p>
+ {id:'eventi',i:'📌',t:'Eventi sui grafici',b:`${L(`<p>Sopra i grafici dei parametri compaiono delle icone sulla linea del tempo, solo dove c'entrano: 💧 cambio d'acqua su tutti i parametri; 🧪 variazione di dosaggio e 💉 dose manuale su KH, calcio e magnesio; 🐠 inserimento di animali o coralli, 🥀 animale o corallo perso (↗️ se ceduto) e 🍤 pasti, compreso il cibo per coralli, su nitrati, fosfati, nitriti e ammoniaca. Le manutenzioni e le note del diario non compaiono. Tocca un'icona per vedere data e dettagli.</p>`,`<p>Icons appear above the parameter charts on the timeline, only where they matter: 💧 water change on all parameters; 🧪 dosing change and 💉 manual dose on KH, calcium and magnesium; 🐠 new fish or coral, 🥀 fish or coral lost (↗️ if given away) and 🍤 feedings, coral food included, on nitrate, phosphate, nitrite and ammonia. Maintenance and diary notes are not shown. Tap an icon to see date and details.</p>`)}
   <p>Servono a capire il perché di una variazione: se i nitrati salgono e poco prima c'è un 🐠, o il KH scende dopo un 🧪. Il pulsante <b>📌 Eventi</b> in cima ai grafici le mostra o le nasconde.</p>`},
  {id:'homecfg',i:'⚙',t:'Personalizzare la Home',b:`<p>Da <b>Menu → Personalizza la Home</b>, o dal pulsante in fondo alla Home, apri la personalizzazione. Lì scegli quali riquadri vedere (foto della vasca, avvio, report settimanale AI, da fare, ultimi valori, dosaggio) e li riordini con le frecce ↑ ↓. Le modifiche si salvano subito.</p>
   <p>Per la <b>foto della vasca</b> tocca una delle foto che hai caricato in Vasca → Foto: comparirà in cima alla Home con il nome della vasca e da quanti giorni è avviata. Con <b>✂ Ritaglia per la Home</b> scegli solo la parte che ti interessa (per esempio togliendo il mobile o la finestra): il ritaglio usa i pixel originali, quindi resta nitido, e la foto nella galleria non cambia. Ogni vasca ha la sua Home.</p>`},
