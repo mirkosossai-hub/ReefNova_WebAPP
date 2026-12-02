@@ -220,6 +220,8 @@ if(LANG==='en'&&window.I18N_EN){
   if(window.Chart){ const C0=window.Chart, fix=o=>{ if(!o||typeof o!=='object') return; for(const k in o){ const v=o[k]; if((k==='label'||k==='text')&&typeof v==='string') o[k]=tx(v); else if(v&&typeof v==='object'&&!(v instanceof Element)&&!ArrayBuffer.isView(v)&&k!=='data') fix(v) } };
     window.Chart=class extends C0{ constructor(el,cfg){ if(cfg){ fix(cfg.options); (cfg.data&&cfg.data.datasets||[]).forEach(fix) } super(el,cfg) } } }
 }
+// contatore visite (solo web): #toggle-goatcounter esclude/riattiva questo browser
+if(location.hash==='#toggle-goatcounter'){ try{ const on=localStorage.getItem('skipgc')==='t'; if(on) localStorage.removeItem('skipgc'); else localStorage.setItem('skipgc','t'); alert(on?'Contatore riattivato: le visite da questo browser vengono di nuovo contate.':'Fatto: le visite da questo browser non verranno più contate.') }catch(e){} history.replaceState(null,'',location.pathname+'#home') }
 const LOCAL_ONLY=/*LOCAL_ONLY*/false; // true nella versione app Android (nessuna sincronizzazione online)
 const CAP=()=>window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()?window.Capacitor:null;
 /* ---------- Parametri ---------- */
