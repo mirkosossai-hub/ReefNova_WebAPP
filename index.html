@@ -404,11 +404,16 @@ function addedBetween(p,t1,t2){ // ritorna {ml, add (unità·L) | null}
   for(const ev of S.events) if(ev.type==='dose' && ev.ts>t1 && ev.ts<=t2){ const r=recEffect(ev,p); ml+=r.ml; if(r.eff==null) ok=false; else add+=r.eff }
   return {ml, add: ok?add:null};
 }
+// compensazione della salinità: riporta i valori alla densità di riferimento dell'utente (centro del suo range)
+function salRef(){ const [lo,hi]=tgt('den'); const r=(lo+hi)/2; return r>1.015&&r<1.035?r:1.0264 }
+function denNear(ts,maxD=7){ let best=null,bd=Infinity; for(const t of S.tests){ const d=num(t.v?.den); if(d==null||d<1.015||d>1.035) continue; const dd=Math.abs(t.ts-ts); if(dd<bd){ bd=dd; best=d } } return bd<=maxD*DAY?best:null }
+function salFactor(t){ if(!S.settings.salComp) return 1; const d=num(t.v?.den)??denNear(t.ts); return d?(salRef()-1)/(d-1):null }
 function intervals(p){
   const T=testsWith(p), V=vol(), out=[];
   for(let i=1;i<T.length;i++){
     const a=T[i-1], b=T[i], days=(b.ts-a.ts)/DAY; if(days<0.25) continue;
-    const c1=num(a.v[p]), c2=num(b.v[p]);
+    let c1=num(a.v[p]), c2=num(b.v[p]);
+    if(S.settings.salComp){ const f1=salFactor(a), f2=salFactor(b); if(f1&&f2){ c1*=f1; c2*=f2 } }
     const ab=addedBetween(p,a.ts,b.ts), ml=ab.ml;
     const added = ab.add!=null ? ab.add/V : null;
     let wc=0; const sn=num(S.settings.salt?.[p]);
@@ -1519,7 +1524,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.16.9';
+const APP_VERSION='1.17.0';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -1580,6 +1585,7 @@ function aiOverview(){
   o.push(vals.length?'Ultimi valori: '+vals.join('; ')+'.':'Nessun test registrato.');
   const cons=TRI.map(p=>{ const c=avgCons(p); return c!=null?`${P[p].n} ${fmt(c,p==='kh'?2:1)} ${P[p].u}/g`:null }).filter(Boolean);
   if(cons.length) o.push('Consumo medio ultimi 30 giorni: '+cons.join(', ')+'.');
+  if(s.salComp) o.push(`I consumi sono calcolati compensando la salinità (valori riportati a densità ${salRef()}).`);
   { const rr=TRI.map(p=>{ const r=consRel(p); return r?`${P[p].n} ${({ok:'affidabile',mid:'indicativo',low:'POCO AFFIDABILE'})[r.lv]} (${r.why})`:null }).filter(Boolean);
     if(rr.length) o.push('Affidabilità del consumo calcolato: '+rr.join('; ')+'. Se è poco affidabile non proporre cambi di dose basati su quel consumo: consiglia prima di fare più test, regolari, e di registrare tutte le dosi.'); }
   const wc=S.events.filter(e=>e.type==='wc').sort(byTs).pop(); if(wc) o.push(`Ultimo cambio d'acqua: ${new Date(wc.ts).toLocaleDateString(LOC)}, ${wc.liters} L.`);
@@ -1901,7 +1907,7 @@ const GUIDE=[
   <li><b>All In One</b>: un unico prodotto che apporta calcio, KH e magnesio insieme, in proporzioni fisse. Si regola <b>una sola dose</b>. In Impostazioni inserisci di quanto alza <b>1 ml in 100 L</b> ciascun elemento; se l'etichetta parla di 10 ml, dividi per 10. In Home vedi, per ogni elemento, consumo, apporto della dose attuale e bilancio (in equilibrio, in accumulo o in calo).</li>
   <li><b>Reattore di calcio</b>: registra la <b>portata</b> dell'effluente (ml/min) e il suo <b>KH</b>, e se lo misuri anche il calcio. L'apporto si calcola come portata × (valore dell'effluente − valore in vasca); se il calcio non è misurato si stima dal KH. Il magnesio integrato a parte usa la soluzione Mg delle Impostazioni. In Home trovi la <b>portata consigliata</b> per coprire il consumo di KH.</li></ul>
   <p><b>Registra ogni variazione</b> della dose giornaliera con "Imposta nuova dose": l'app calcola quanto hai dosato nel tempo. Le aggiunte una tantum si registrano invece come "Dose manuale" con il ＋.</p>
-  <p><b>Come si calcola il consumo</b>: tra due test consecutivi, consumo = valore iniziale + quanto hai dosato + effetto dei cambi d'acqua − valore finale, diviso per i giorni. In Home vedi la media degli ultimi 30 giorni; "Bilancio tra test" mostra il dettaglio.</p>${L(`<p>Accanto a ogni consumo c'è un pallino di <b>affidabilità</b>: 🟢 affidabile, 🟡 indicativo, 🔴 poco affidabile. Dipende da quanti test ci sono negli ultimi 30 giorni, da quanto sono recenti e da quanto oscillano i calcoli tra un test e l'altro. Sotto la tabella l'app spiega il motivo; con il 🔴 conviene fare più test, regolari, prima di cambiare la dose. Anche l'assistente AI tiene conto dell'affidabilità prima di proporre un dosaggio.</p>`,`<p>Next to each consumption there is a <b>reliability</b> dot: 🟢 reliable, 🟡 indicative, 🔴 unreliable. It depends on how many tests there are in the last 30 days, how recent they are and how much the results vary from test to test. Under the table the app explains why; with 🔴 it is better to do more regular tests before changing the dose. The AI assistant also considers reliability before suggesting a dose.</p>`)}
+  <p><b>Come si calcola il consumo</b>: tra due test consecutivi, consumo = valore iniziale + quanto hai dosato + effetto dei cambi d'acqua − valore finale, diviso per i giorni. In Home vedi la media degli ultimi 30 giorni; "Bilancio tra test" mostra il dettaglio.</p>${L(`<p>Accanto a ogni consumo c'è un pallino di <b>affidabilità</b>: 🟢 affidabile, 🟡 indicativo, 🔴 poco affidabile. Dipende da quanti test ci sono negli ultimi 30 giorni, da quanto sono recenti e da quanto oscillano i calcoli tra un test e l'altro. Sotto la tabella l'app spiega il motivo; con il 🔴 conviene fare più test, regolari, prima di cambiare la dose. Anche l'assistente AI tiene conto dell'affidabilità prima di proporre un dosaggio.</p>`,`<p>Next to each consumption there is a <b>reliability</b> dot: 🟢 reliable, 🟡 indicative, 🔴 unreliable. It depends on how many tests there are in the last 30 days, how recent they are and how much the results vary from test to test. Under the table the app explains why; with 🔴 it is better to do more regular tests before changing the dose. The AI assistant also considers reliability before suggesting a dose.</p>`)}${L(`<p><b>Salinità</b>: se la densità cambia (evaporazione, rabbocchi, cambi d'acqua) calcio, KH e magnesio si concentrano o si diluiscono anche senza consumo. Attivando <b>Compensa la salinità</b> nelle Impostazioni, l'app usa la densità registrata con i test e riporta i valori alla tua densità di riferimento (il centro del range Densità, quindi va bene anche chi tiene volutamente 34 o 36 ppt) prima di calcolare il consumo. Se tieni una salinità diversa da 35 ppt, ricorda che anche calcio, KH e magnesio ideali salgono o scendono in proporzione.</p>`,`<p><b>Salinity</b>: when density changes (evaporation, top-offs, water changes) calcium, KH and magnesium get concentrated or diluted even without any consumption. If you turn on <b>Compensate salinity</b> in Settings, the app uses the density logged with the tests and scales the values to your reference density (the middle of your Density range, so it also works if you deliberately keep 34 or 36 ppt) before calculating consumption. If you keep a salinity other than 35 ppt, remember that ideal calcium, KH and magnesium go up or down proportionally too.</p>`)}
   <p><b>Dose suggerita</b>: la dose giornaliera che compensa il consumo misurato. Con l'All In One è calcolata sul KH, e l'app ti avvisa se calcio o magnesio tenderebbero a salire o a calare.</p>
   <p><b>Correzioni</b>: se un valore è sotto il range, l'app indica i ml da aggiungere una tantum. Il KH non va alzato di più di circa 1 dKH al giorno.</p>
   <p><b>Rapporto Ca/KH</b>: in una vasca che consuma per calcificazione è vicino a 7. Valori molto diversi possono indicare un test impreciso o delle precipitazioni.</p>`},
@@ -2753,6 +2759,8 @@ function vSet(){
     </details></div>
   <div class="card"><h2>Acqua del cambio (sale)</h2>
     <div class="row">${TRI.map(p=>`<div class="f"><label>${P[p].n} (${P[p].u})</label><input name="s_${p}" inputmode="decimal" value="${esc(String(s.salt?.[p]??'').replace('.',','))}"></div>`).join('')}</div>
+    <label class="row" style="gap:8px;align-items:center;flex-wrap:nowrap;margin-top:10px"><input type="checkbox" name="salComp" ${s.salComp?'checked':''} style="width:auto"> <span>${L('Compensa la salinità nel calcolo dei consumi','Compensate salinity in the consumption calculation')}</span></label>
+    <div class="small mut" style="margin:2px 0 8px">${L('Usa la densità registrata con i test (o la più vicina entro 7 giorni) e riporta calcio, KH e magnesio alla tua densità di riferimento, il centro del range Densità (ora '+String(salRef()).replace('.',',')+'). Così evaporazione o rabbocchi non sembrano consumi. I valori mostrati restano quelli misurati.','Uses the density logged with the tests (or the nearest within 7 days) and scales calcium, KH and magnesium to your reference density, the middle of your Density range (now '+salRef()+'). This way evaporation or top-offs don\'t look like consumption. Displayed values stay as measured.')}</div>
     <div class="small mut" style="margin-top:4px">Facoltativo: se compilato, l'effetto dei cambi d'acqua viene sottratto dal calcolo dei consumi.</div></div>
   <div class="card"><h2>Range obiettivo</h2>
     <div class="row" style="margin-bottom:6px;flex-wrap:nowrap;align-items:flex-end"><div class="f" style="flex:1"><label>${L('Tipo di vasca','Tank type')}</label><select name="tankType" id="tpSel"><option value="">${L('— scegli —','— choose —')}</option>${Object.keys(TPROF).map(k=>`<option value="${k}" ${s.tankType===k?'selected':''}>${tprofName(k)}</option>`).join('')}</select></div><button type="button" class="btn sm sec" id="tpApply">${L('Applica i range','Apply ranges')}</button></div>
@@ -3095,7 +3103,7 @@ function bind(){
       setUserName(o.uname||'');
       s.volume=num(o.volume)||s.volume;
       s.conc={ca:num(o.c_ca)??'',kh:num(o.c_kh)??'',mg:num(o.c_mg)??''};
-      s.salt={ca:num(o.s_ca)??'',kh:num(o.s_kh)??'',mg:num(o.s_mg)??''};
+      s.salt={ca:num(o.s_ca)??'',kh:num(o.s_kh)??'',mg:num(o.s_mg)??''}; s.salComp=!!o.salComp;
       s.aio={ca:num(o.a_ca)??'',kh:num(o.a_kh)??'',mg:num(o.a_mg)??''};
       s.aioProd=o.aioProd||''; s.aioBrand=(o.aioBrand||'').trim(); s.aioName=(o.aioName||'').trim(); s.ballProd=o.ballProd||''; s.p4Name=(o.p4Name||'').trim(); s.ballBrand=(o.ballBrand||'').trim(); s.ballName=(o.ballName||'').trim();
       s.startMode=o.startMode||'none'; s.startDate=o.startDate||''; s.startDays=Math.max(1,Math.round(num(o.startDays)||28)); s.bacterOn=!!o.bacterOn; { const rows=[...document.querySelectorAll('#bacList .bacR')]; if(rows.length||document.getElementById('bacList')){ s.bacts=rows.map(r=>({n:r.querySelector('.bN').value.trim(),q:num(r.querySelector('.bQ').value),u:r.querySelector('.bU').value||'ml',per:num(r.querySelector('.bP').value)})).filter(b=>b.n&&b.q!=null); if(s.bacts.length) s.bactName=s.bacts.map(b=>b.n).join(' + ') } } s.tdsMax=num(o.tdsMax)??3;
