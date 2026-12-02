@@ -231,7 +231,7 @@ const P = {
   mg:  {n:'Magnesio',  u:'ppm', d:0, t:[1250,1400]},
   no3: {n:'Nitrati',   u:'ppm', d:1, t:[2,10]},
   po4: {n:'Fosfati',   u:'ppm', d:3, t:[0.03,0.1]},
-  den: {n:'Densità',   u:'',    d:3, t:[1.024,1.026]},
+  den: {n:'Densità',   u:'',    d:4, t:[1.0255,1.027]},
   ph:  {n:'pH',        u:'',    d:2, t:[7.9,8.4]},
   temp:{n:'Temp.',     u:'°C',  d:1, t:[24,26.5]},
   k:   {n:'Potassio',  u:'ppm', d:0, t:[380,420]},
@@ -242,9 +242,9 @@ if(LANG==='en') for(const k in P) P[k].n=tx(P[k].n);
 const TRI = ['ca','kh','mg'];
 // profili di partenza per i range (valori indicativi, sempre modificabili)
 const TPROF={
-  sps:  {n:['SPS (Acropora, Montipora…)','SPS (Acropora, Montipora…)'], t:{kh:[7,8.5],ca:[410,450],mg:[1300,1450],no3:[2,10],po4:[0.02,0.08],den:[1.025,1.026],ph:[7.9,8.4],temp:[24.5,26],k:[390,420],nh4:[0,0.05],no2:[0,0.05]}},
-  mixed:{n:['Misto / LPS','Mixed / LPS'], t:{kh:[7.5,9.5],ca:[400,450],mg:[1250,1400],no3:[5,15],po4:[0.03,0.1],den:[1.024,1.026],ph:[7.9,8.4],temp:[24,26.5],k:[380,420],nh4:[0,0.05],no2:[0,0.05]}},
-  soft: {n:['Molli (sarcophyton, zoanthus…)','Soft corals (sarcophyton, zoanthus…)'], t:{kh:[7,10],ca:[380,450],mg:[1200,1400],no3:[5,25],po4:[0.03,0.2],den:[1.023,1.026],ph:[7.9,8.4],temp:[24,27],k:[370,420],nh4:[0,0.05],no2:[0,0.05]}},
+  sps:  {n:['SPS (Acropora, Montipora…)','SPS (Acropora, Montipora…)'], t:{kh:[7,8.5],ca:[410,450],mg:[1300,1450],no3:[2,10],po4:[0.02,0.08],den:[1.0255,1.027],ph:[7.9,8.4],temp:[24.5,26],k:[390,420],nh4:[0,0.05],no2:[0,0.05]}},
+  mixed:{n:['Misto / LPS','Mixed / LPS'], t:{kh:[7.5,9.5],ca:[400,450],mg:[1250,1400],no3:[5,15],po4:[0.03,0.1],den:[1.0255,1.027],ph:[7.9,8.4],temp:[24,26.5],k:[380,420],nh4:[0,0.05],no2:[0,0.05]}},
+  soft: {n:['Molli (sarcophyton, zoanthus…)','Soft corals (sarcophyton, zoanthus…)'], t:{kh:[7,10],ca:[380,450],mg:[1200,1400],no3:[5,25],po4:[0.03,0.2],den:[1.025,1.027],ph:[7.9,8.4],temp:[24,27],k:[370,420],nh4:[0,0.05],no2:[0,0.05]}},
   fowlr:{n:['Solo pesci','Fish only'], t:{kh:[7,11],ca:[350,450],mg:[1150,1400],no3:[5,40],po4:[0.05,0.5],den:[1.021,1.026],ph:[7.9,8.4],temp:[24,27],k:[350,420],nh4:[0,0.05],no2:[0,0.1]}}};
 function tprofName(k){ const p=TPROF[k]; return p?L(p.n[0],p.n[1]):'' }
 const TRI_COL = {ca:'#5aa9ff',kh:'#f08c3a',mg:'#b07cf2'};
@@ -959,6 +959,102 @@ function bindBadge(){
   const cp=document.getElementById('bdgCopy'), box=document.getElementById('bdgBB'); if(cp) cp.onclick=async()=>{ try{ await navigator.clipboard.writeText(box.value); toast(L('Copiato: incollalo nella firma del forum','Copied: paste it into your forum signature')) }catch(e){ box.focus(); box.select(); try{ document.execCommand('copy'); toast(L('Copiato','Copied')) }catch(e2){} } };
   const sv=document.getElementById('bdgSave'); if(sv) sv.onclick=()=>drawBadge().toBlob(async b=>{ if(!b) return; const r=await saveFile('reefnova-badge.png',b,'image/png'); if(r&&r!=='abort') toast(L('Immagine pronta','Image ready')) },'image/png');
 }
+/* ---------- Importa test da CSV ---------- */
+let CI=null; // {raw, sep, head, rows, map:[], unit:[], step}
+const CI_KEYS={date:['data','date','giorno','day','timestamp','quando','datetime','dataora'],time:['ora','time','orario','hour'],note:['note','notes','nota','commento','commenti','comment'],
+  kh:['kh','dkh','alcalinita','alk','alkalinity','durezzacarbonatica'],ca:['ca','calcio','calcium'],mg:['mg','magnesio','magnesium'],no3:['no3','nitrati','nitrato','nitrate','nitrates'],
+  po4:['po4','fosfati','fosfato','phosphate','phosphates','po'],den:['den','densita','density','sg','salinita','salinity','sal','ppt'],ph:['ph'],temp:['temp','temperatura','temperature','t','tc'],
+  k:['k','potassio','potassium'],nh4:['nh4','nh3','ammoniaca','ammonio','ammonia'],no2:['no2','nitriti','nitrito','nitrite']};
+const CI_UNITS={kh:[['dkh','dKH'],['meq','meq/l'],['ppm','ppm CaCO₃']],po4:[['ppm','ppm (mg/l)'],['ppb','ppb (µg/l)'],['pppb','P ppb (Hanna ULR)']],den:[['sg','densità (1,0xx)'],['ppt','salinità ppt']],temp:[['c','°C'],['f','°F']]};
+function ciNorm(h){ return String(h||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\(.*?\)|\[.*?\]/g,'').replace(/[^a-z0-9]/g,'') }
+function ciGuess(h){ const n=ciNorm(h); if(!n) return 'ignore'; for(const [k,a] of Object.entries(CI_KEYS)) if(a.includes(n)) return k;
+  for(const [k,a] of Object.entries(CI_KEYS)) if(a.some(x=>x.length>2&&n.startsWith(x))) return k; return 'ignore' }
+function ciSplit(line,sep){ const out=[]; let cur='',q=false; for(let i=0;i<line.length;i++){ const c=line[i];
+  if(q){ if(c==='"'){ if(line[i+1]==='"'){ cur+='"'; i++ } else q=false } else cur+=c }
+  else if(c==='"') q=true; else if(c===sep){ out.push(cur); cur='' } else cur+=c } out.push(cur); return out.map(x=>x.trim()) }
+function ciParse(raw){ const lines=raw.replace(/^﻿/,'').split(/\r?\n/).filter(l=>l.trim()); if(!lines.length) return null;
+  const cnt=s=>({';':(lines[0].match(/;/g)||[]).length,'\t':(lines[0].match(/\t/g)||[]).length,',':(lines[0].match(/,/g)||[]).length});
+  const c=cnt(); const sep=c[';']?';':c['\t']?'\t':',';
+  const rows=lines.map(l=>ciSplit(l,sep)); const first=rows[0];
+  const isHead=first.filter(x=>x&&isNaN(ciNum(x))&&!ciDate(x)).length>=Math.ceil(first.length/2);
+  const head=isHead?first:first.map((_,i)=>L('Colonna ','Column ')+(i+1)); const body=isHead?rows.slice(1):rows;
+  return {sep,head,rows:body} }
+function ciNum(s){ s=String(s??'').trim().replace(/\s/g,''); if(!s) return NaN; if(/^-?\d{1,3}(\.\d{3})+,\d+$/.test(s)) s=s.replace(/\./g,'').replace(',','.'); else s=s.replace(',','.'); return /^-?\d*\.?\d+$/.test(s)?parseFloat(s):NaN }
+function ciDate(s,t){ s=String(s||'').trim(); if(!s) return null; let m, d;
+  if(/^\d{5}(\.\d+)?$/.test(s.replace(',','.'))){ const n=parseFloat(s.replace(',','.')); if(n>20000&&n<80000) return Math.round((n-25569)*DAY+new Date((n-25569)*DAY).getTimezoneOffset()*60000) }
+  if((m=s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ,]+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?)?/))) d=new Date(+m[1],+m[2]-1,+m[3],+(m[4]||12),+(m[5]||0),+(m[6]||0));
+  else if((m=s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})(?:[T ,]+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?)?/))){ let y=+m[3]; if(y<100) y+=2000; d=new Date(y,+m[2]-1,+m[1],+(m[4]||12),+(m[5]||0),+(m[6]||0)) }
+  if(!d||isNaN(d)||d.getFullYear()<1990||d.getTime()>Date.now()+2*DAY) return null;
+  if(t){ const tm=String(t).match(/(\d{1,2})[:.](\d{2})/); if(tm) d.setHours(+tm[1],+tm[2],0,0) }
+  return d.getTime() }
+function ciMedian(ci,j){ const v=ci.rows.map(r=>ciNum(r[j])).filter(x=>!isNaN(x)).sort((a,b)=>a-b); return v.length?v[Math.floor(v.length/2)]:null }
+function ciGuessUnit(p,med){ if(med==null) return (CI_UNITS[p]||[[null]])[0][0];
+  if(p==='po4') return med>3?'ppb':'ppm'; if(p==='kh') return med>40?'ppm':(med>1.2&&med<4.6)?'meq':'dkh'; if(p==='den') return med>15?'ppt':'sg'; if(p==='temp') return med>45?'f':'c'; return null }
+function ciConv(p,u,v){ if(isNaN(v)) return null;
+  if(p==='kh'){ if(u==='meq') v*=2.8; else if(u==='ppm') v/=17.86 }
+  else if(p==='po4'){ if(u==='ppb') v/=1000; else if(u==='pppb') v=v*3.066/1000 }
+  else if(p==='den'){ if(u==='ppt') v=1+v*0.000754 }
+  else if(p==='temp'){ if(u==='f') v=(v-32)*5/9 }
+  else if(['mg','ca','k'].includes(p)&&v<20&&v>0.5) v*=1000; // "1.350" letto come 1,35
+  if(!isFinite(v)||v<0) return null; return +v.toFixed(p==='den'?4:p==='po4'?3:p==='kh'||p==='ph'?2:p==='temp'||p==='no3'?1:2) }
+function ciBuild(){ const ci=CI, jd=ci.map.indexOf('date'), jt=ci.map.indexOf('time'), jn=ci.map.indexOf('note'); const out=[], skip=[]; const seen=new Set();
+  ci.rows.forEach((r,i)=>{ const ts=jd>=0?ciDate(r[jd],jt>=0?r[jt]:null):null; if(!ts){ skip.push([i+1,L('data non leggibile','unreadable date')]); return }
+    const v={}; ci.map.forEach((p,j)=>{ if(P[p]){ const x=ciConv(p,ci.unit[j],ciNum(r[j])); if(x!=null) v[p]=String(x) } });
+    if(!Object.keys(v).length){ skip.push([i+1,L('nessun valore','no values')]); return }
+    const key=ts+'|'+JSON.stringify(v); if(seen.has(key)){ skip.push([i+1,L('riga doppia nel file','duplicate row in file')]); return } seen.add(key);
+    out.push({ts,v,note:jn>=0?String(r[jn]||'').trim():''}) });
+  const dup=out.filter(t=>S.tests.some(x=>Math.abs(x.ts-t.ts)<3*3600000&&Object.entries(t.v).every(([k,val])=>num(x.v?.[k])!=null&&Math.abs(num(x.v[k])-num(val))<1e-6)));
+  const fresh=out.filter(t=>!dup.includes(t)).sort((a,b)=>a.ts-b.ts);
+  return {fresh,dup:dup.length,skip} }
+function vCsvImp(){
+  if(!CI||CI.step==='pick') return `<div class="card"><h2>${L('Importa test da file','Import tests from file')}</h2>
+    <div class="small">${L('Prepara il file in Excel o Google Fogli con una riga per ogni test e una colonna per data e parametri, poi <b>Salva come → CSV</b>. Va bene anche il CSV esportato da ReefNova o da un\'altra app.','Prepare the file in Excel or Google Sheets with one row per test and a column for the date and each parameter, then <b>Save as → CSV</b>. A CSV exported from ReefNova or another app works too.')}</div>
+    <button class="btn" id="ciFile" style="width:100%;margin-top:12px">📄 ${L('Scegli il file CSV','Choose the CSV file')}</button><input type="file" id="ciIn" accept=".csv,.txt,text/csv,text/plain" class="hide">
+    <div class="small mut" style="margin:12px 0 6px">${L('…oppure incolla qui il contenuto:','…or paste the content here:')}</div>
+    <textarea id="ciTxt" style="min-height:110px;font:12px ui-monospace,Menlo,monospace" placeholder="data;KH;Calcio;Magnesio&#10;25/11/2026;8,1;430;1350"></textarea>
+    <button class="btn sec" id="ciGo" style="width:100%;margin-top:8px">${L('Continua','Continue')}</button>
+    ${lastImport()?`<hr><div class="small">${L('Ultima importazione','Last import')}: <b>${lastImport().n}</b> test, ${fdate(lastImport().at,true)}</div><button class="btn sm sec" id="ciUndo" style="margin-top:6px">↺ ${L('Annulla l\'ultima importazione','Undo the last import')}</button>`:''}</div>`;
+  const ci=CI;
+  if(ci.step==='map'){ const opts=[['ignore',L('— ignora —','— ignore —')],['date',L('Data','Date')],['time',L('Ora','Time')],['note',L('Note','Notes')],...Object.keys(P).map(p=>[p,P[p].n])];
+    let h=`<div class="card"><h2>${L('Associa le colonne','Match the columns')}</h2><div class="small mut" style="margin-bottom:10px">${L(`${ci.rows.length} righe trovate. Controlla a cosa corrisponde ogni colonna e l'unità di misura: l'app ha già fatto una proposta.`,`${ci.rows.length} rows found. Check what each column is and its unit: the app has already made a guess.`)}</div>`;
+    ci.head.forEach((hd,j)=>{ const p=ci.map[j], ex=ci.rows.slice(0,3).map(r=>r[j]).filter(Boolean).join(' · ');
+      h+=`<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row" style="justify-content:space-between;flex-wrap:nowrap;gap:8px"><div style="min-width:0"><b>${esc(hd)}</b><div class="small mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ex)}</div></div>
+        <select data-cim="${j}" style="max-width:48%">${opts.map(([k,l])=>`<option value="${k}" ${k===p?'selected':''}>${esc(l)}</option>`).join('')}</select></div>
+        ${CI_UNITS[p]?`<div class="row" style="justify-content:flex-end;margin-top:6px"><span class="small mut">${L('unità','unit')}</span><select data-ciu="${j}" style="max-width:48%">${CI_UNITS[p].map(([k,l])=>`<option value="${k}" ${k===ci.unit[j]?'selected':''}>${l}</option>`).join('')}</select></div>`:''}</div>` });
+    const hasDate=ci.map.includes('date');
+    return h+`${hasDate?'':`<div class="small" style="color:var(--warn);margin-top:8px">${L('Indica quale colonna contiene la data.','Tell which column holds the date.')}</div>`}
+      <div class="row" style="margin-top:12px"><button class="btn sec" id="ciBack">${L('Indietro','Back')}</button><button class="btn" id="ciPrev" style="flex:1" ${hasDate?'':'disabled'}>${L('Anteprima','Preview')}</button></div></div>` }
+  const R=ciBuild(); CI.res=R; const f=R.fresh; const ks=Object.keys(P).filter(p=>f.some(t=>t.v[p]!=null));
+  let h=`<div class="card"><h2>${L('Anteprima','Preview')}</h2>
+    <div style="font-size:18px;margin-bottom:4px"><b>${f.length}</b> ${L('test da importare','tests to import')}</div>
+    ${f.length?`<div class="small mut">${L('dal','from')} ${fdate(f[0].ts,true)} ${L('al','to')} ${fdate(f[f.length-1].ts,true)} · ${ks.map(p=>P[p].n).join(', ')}</div>`:''}
+    ${R.dup?`<div class="small" style="margin-top:6px">↺ ${R.dup} ${L('già presenti nell\'app: non verranno duplicati','already in the app: they won\'t be duplicated')}</div>`:''}
+    ${R.skip.length?`<details style="margin-top:6px"><summary class="small" style="color:var(--warn)">⚠ ${R.skip.length} ${L('righe saltate','rows skipped')}</summary><div class="small mut">${R.skip.slice(0,30).map(([n,w])=>`${L('riga','row')} ${n}: ${w}`).join('<br>')}${R.skip.length>30?'<br>…':''}</div></details>`:''}`;
+  if(f.length){ h+=`<div style="overflow-x:auto;margin-top:10px"><table class="small" style="border-collapse:collapse;white-space:nowrap"><tr><th style="text-align:left;padding:3px 6px">${L('Data','Date')}</th>${ks.map(p=>`<th style="padding:3px 6px">${P[p].n}</th>`).join('')}</tr>`+
+      f.slice(-5).reverse().map(t=>`<tr style="border-top:1px solid var(--line)"><td style="padding:3px 6px">${fdate(t.ts,true)}</td>${ks.map(p=>`<td style="padding:3px 6px;text-align:right">${t.v[p]!=null?fmt(num(t.v[p]),P[p].d):'–'}</td>`).join('')}</tr>`).join('')+`</table></div><div class="small mut" style="margin-top:4px">${L('Gli ultimi 5 test, già convertiti. Se un valore è strano, torna indietro e controlla le unità.','The last 5 tests, already converted. If a value looks odd, go back and check the units.')}</div>` }
+  return h+`<div class="row" style="margin-top:12px"><button class="btn sec" id="ciBack2">${L('Indietro','Back')}</button><button class="btn" id="ciDo" style="flex:1" ${f.length?'':'disabled'}>⬇ ${L('Importa','Import')} ${f.length} test</button></div></div>` }
+function lastImport(){ try{ const x=JSON.parse(lsGet('reeflog.lastImport.'+curTank())||'null'); return x&&Date.now()-x.at<14*DAY&&x.ids.some(id=>S.tests.some(t=>t.id===id))?Object.assign(x,{n:x.ids.filter(id=>S.tests.some(t=>t.id===id)).length}):null }catch(e){ return null } }
+async function bulkAdd(coll,items){ if(S.mode==='db'){ for(const it of items) if(!await saveItem(coll,it)) return false; return true }
+  S[coll].push(...items); lsSave(); for(const it of items) enqueue(coll,it.id,'put'); render(); return true }
+async function bulkDel(coll,ids){ if(S.mode==='db'){ for(const id of ids) await delItem(coll,id); return }
+  const set=new Set(ids); S[coll]=S[coll].filter(x=>!set.has(x.id)); lsSave(); for(const id of ids) enqueue(coll,id,'del'); render() }
+function bindCsvImp(){
+  const fi=document.getElementById('ciIn'), start=raw=>{ const p=ciParse(raw||''); if(!p||!p.rows.length){ toast(L('Non trovo righe da importare','No rows to import found')); return }
+    const map=p.head.map(ciGuess); if(!map.includes('date')){ const j=p.head.findIndex((_,j)=>p.rows.slice(0,5).some(r=>ciDate(r[j]))); if(j>=0) map[j]='date' }
+    // un parametro una sola volta
+    const used=new Set(); map.forEach((m,j)=>{ if(m!=='ignore'){ if(used.has(m)) map[j]='ignore'; else used.add(m) } });
+    CI={raw,...p,map,unit:[],step:'map'}; CI.unit=map.map((m,j)=>P[m]?ciGuessUnit(m,ciMedian(CI,j)):null); render(); scrollTo(0,0) };
+  const b=document.getElementById('ciFile'); if(b){ b.onclick=()=>fi.click(); fi.onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; let t=await f.text(); if(/�/.test(t)){ try{ t=new TextDecoder('windows-1252').decode(await f.arrayBuffer()) }catch(err){} } start(t) } }
+  const g=document.getElementById('ciGo'); if(g) g.onclick=()=>start(document.getElementById('ciTxt').value);
+  const u=document.getElementById('ciUndo'); if(u) u.onclick=async()=>{ const li=lastImport(); if(!li) return; if(!confirm(L(`Eliminare i ${li.n} test importati il ${fdate(li.at,true)}?`,`Delete the ${li.n} tests imported on ${fdate(li.at,true)}?`))) return; await bulkDel('tests',li.ids); lsSet('reeflog.lastImport.'+curTank(),''); toast(L('Importazione annullata','Import undone')); render() };
+  document.querySelectorAll('[data-cim]').forEach(s=>s.onchange=()=>{ const j=+s.dataset.cim, v=s.value; if(v!=='ignore') CI.map.forEach((m,k)=>{ if(m===v&&k!==j) CI.map[k]='ignore' }); CI.map[j]=v; CI.unit[j]=P[v]?ciGuessUnit(v,ciMedian(CI,j)):null; render() });
+  document.querySelectorAll('[data-ciu]').forEach(s=>s.onchange=()=>{ CI.unit[+s.dataset.ciu]=s.value; render() });
+  const bk=document.getElementById('ciBack'); if(bk) bk.onclick=()=>{ CI.step='pick'; CI=null; render() };
+  const pv=document.getElementById('ciPrev'); if(pv) pv.onclick=()=>{ CI.step='prev'; render(); scrollTo(0,0) };
+  const b2=document.getElementById('ciBack2'); if(b2) b2.onclick=()=>{ CI.step='map'; render() };
+  const d=document.getElementById('ciDo'); if(d) d.onclick=async()=>{ d.disabled=true; const items=CI.res.fresh.map(t=>({id:uid(),ts:t.ts,v:t.v,note:t.note||'',src:'import'}));
+    if(await bulkAdd('tests',items)){ lsSet('reeflog.lastImport.'+curTank(),JSON.stringify({at:Date.now(),ids:items.map(x=>x.id)})); CI=null; toast(L(`${items.length} test importati`,`${items.length} tests imported`)); go('param-storico') } };
+}
 /* ---------- Report PDF (gratuito, generato sul telefono) ---------- */
 let pdfDays=90, _pdfBusy=false;
 function loadJsPDF(){ return window.jspdf?Promise.resolve():loadScript('jspdf.umd.min.js') }
@@ -1524,7 +1620,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.17.0';
+const APP_VERSION='1.17.1';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -1941,7 +2037,7 @@ const GUIDE=[
   <p>Puoi anche usare i file:</p>
   <ul><li><b>Esporta JSON</b> crea un file con tutti i dati, foto comprese se la casella è spuntata, da salvare su Drive o nei Download;</li>
   <li><b>Importa JSON</b> ripristina il file. I dati già presenti vengono aggiornati, senza doppioni;</li>
-  <li><b>Copia test in CSV</b> serve per usare i test in un foglio di calcolo.</li></ul>
+  <li><b>Copia test in CSV</b> serve per usare i test in un foglio di calcolo.</li>${L(`<li><b>Importa test da CSV</b> porta nell'app lo storico tenuto in Excel, Google Fogli o in un'altra app: scegli il file (o incollane il contenuto), controlla a cosa corrisponde ogni colonna e l'unità di misura (fosfati in ppb, KH in meq/l, salinità in ppt e °F vengono convertiti), guarda l'anteprima e importa. I test già presenti non vengono duplicati e per due settimane puoi annullare l'ultima importazione.</li>`,`<li><b>Import tests from CSV</b> brings in history kept in Excel, Google Sheets or another app: choose the file (or paste its content), check what each column is and its unit (phosphate in ppb, KH in meq/l, salinity in ppt and °F are converted), look at the preview and import. Tests already in the app are not duplicated, and for two weeks you can undo the last import.</li>`)}</ul>
   <p><b>Per cambiare telefono</b>: esporta dal vecchio e importa nel nuovo. <b>Non disinstallare l'app</b> senza un backup: la disinstallazione cancella i dati. Gli aggiornamenti dell'app invece li conservano.</p>`},
  {id:'ai',i:'✨',t:'Assistente AI (Pro)',b:`<p>L'assistente è una chat che <b>conosce la tua vasca</b>: legge test, consumi, dosi, cambi d'acqua, scadenze e animali, e risponde sui tuoi numeri. Lo apri da <b>Menu → Assistente AI</b>, dal riquadro del dosaggio in Home o da una foto aperta (<b>✨ Analizza</b>).</p>
   <ul><li>Domande libere, per esempio "Perché il KH scende?" o "Posso inserire un nuovo corallo?".</li><li><b>Foto</b>: allega una foto con 📷 per un parere su alghe, cyano, dinoflagellati o coralli. Una foto non basta per una diagnosi certa.</li><li><b>Azioni</b>: l'assistente può proporre di aggiungere una nota, una scadenza, un test letto da una foto o una nuova dose. Non fa nulla senza il tuo <b>Conferma</b>.</li><li>${L('<b>👍 / 👎</b>: sotto ogni risposta. Con 👎 scegli cosa non va e si apre una mail per lo sviluppatore con domanda e risposta, così l\'assistente può essere corretto.','<b>👍 / 👎</b>: under every answer. With 👎 you pick what is wrong and an email for the developer opens with the question and answer, so the assistant can be corrected.')}</li></ul>
@@ -2275,7 +2371,7 @@ window.addEventListener('online',()=>scheduleSync(300));
 window.addEventListener('offline',updHdr);
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') scheduleSync(300) });
 setInterval(()=>{ if(document.visibilityState==='visible') sync() },60000);
-function vSyncPage(){ let h=(LOCAL_ONLY?'':vSync())+`<div class="small mut" id="verTap" style="text-align:center;margin:4px 0 8px;user-select:none">ReefNova versione ${APP_VERSION}${devMode()?' · sviluppatore':''}</div>${LOCAL_ONLY?vDrive():''}  <div class="card"><h2>${LOCAL_ONLY&&CAP()?'Backup su file':'Backup'}</h2><div class="row"><button class="btn sec" id="exp">Esporta JSON</button><button class="btn sec" id="imp">Importa JSON</button><button class="btn sec" id="csv">Copia test in CSV</button></div>
+function vSyncPage(){ let h=(LOCAL_ONLY?'':vSync())+`<div class="small mut" id="verTap" style="text-align:center;margin:4px 0 8px;user-select:none">ReefNova versione ${APP_VERSION}${devMode()?' · sviluppatore':''}</div>${LOCAL_ONLY?vDrive():''}  <div class="card"><h2>${LOCAL_ONLY&&CAP()?'Backup su file':'Backup'}</h2><div class="row"><button class="btn sec" id="exp">Esporta JSON</button><button class="btn sec" id="imp">Importa JSON</button><button class="btn sec" id="csv">Copia test in CSV</button><button class="btn sec" data-go="csvimp">${L('Importa test da CSV','Import tests from CSV')}</button></div>
   ${allPhotoMetas().length?`<label class="small" style="display:block;margin-top:8px"><input type="checkbox" id="bkPhotos" checked style="width:auto;margin-right:6px">Includi le ${allPhotoMetas().length} foto nel backup (file più grande)</label>`:''}
   <textarea id="expBox" class="hide" style="margin-top:8px;min-height:120px" readonly></textarea>
   <div class="small mut" style="margin-top:6px">${S.tests.length} test · ${S.doses.length} variazioni dose · ${S.events.length} voci diario · archivio ${S.mode==='db'?'sul tuo account (privato)':'locale'}.</div></div>`;
@@ -2567,15 +2663,17 @@ function vTest(){
 }
 function vTestHist(){
   let h=`<div class="card"><h2>Storico test (${S.tests.length})</h2><div class="list">`;
-  const T=[...S.tests].sort((a,b)=>b.ts-a.ts);
+  const TA=[...S.tests].sort((a,b)=>b.ts-a.ts), T=TA.slice(0,histN);
   if(!T.length) h+=`<p class="mut">Nessun test.</p>`;
   for(const x of T){
     const vals=Object.keys(x.v||{}).filter(p=>P[p]&&num(x.v[p])!=null).map(p=>`<span class="${status(p,num(x.v[p]))}" style="border-left:3px solid;padding-left:4px;margin-right:8px;white-space:nowrap">${P[p].n} <b>${fmt(num(x.v[p]),P[p].d)}</b></span>`).join(' ');
     h+=`<div class="it"><div class="when">${fdate(x.ts,true)}<br>${ftime(x.ts)}</div><div class="body">${vals}${x.note?`<div class="mut small" style="margin-top:3px">${esc(x.note)}</div>`:''}</div>
       <div class="acts"><button class="btn sm sec" data-edit="${x.id}">✎</button>${delBtn('tests',x.id)}</div></div>`;
   }
+  if(TA.length>T.length) h+=`<button class="btn sec" style="width:100%;margin-top:10px" onclick="histN+=50;render()">${L('Mostra altri 50','Show 50 more')} <span class="mut">(${T.length} ${L('di','of')} ${TA.length})</span></button>`;
   return h+`</div></div>`;
 }
+let histN=50;
 function delBtn(coll,id){ const k=coll+':'+id; return confirmKey===k?`<button class="btn sm danger" data-del="${k}">Elimina?</button>`:`<button class="btn sm sec" data-ask="${k}">🗑</button>` }
 
 function vDosi(){
@@ -2854,7 +2952,7 @@ function drawTds(){
 let sub=''; const lastSub={};
 const SUBS={param:[['nuovo','Nuovo test'],['grafici','Grafici'],['storico','Storico']],vasca:[['animali','Animali e coralli'],['foto','Foto']]};
 const ALIAS={test:'param-nuovo',graf:'param-grafici',foto:'vasca-foto',animali:'vasca-animali',set:'impostazioni'};
-const MENU_VIEWS={badge:L('Badge per il forum','Forum badge'),feedback:L('Segnala un problema o un\'idea','Report a problem or an idea'),aiexp:L('Esporta per AI','Export for AI'),alimentazione:'Alimentazione',icp:'Analisi ICP',spese:'Spese',homecfg:'Personalizza la Home',pdf:'Report PDF',scorte:'Scorte e consumabili',attrezzatura:'Attrezzatura',report:'Report settimanale',ai:'Assistente AI',guida:'Guida',dosi:'Dosaggio',manut:'Manutenzione',osmosi:'Osmosi',diario:'Diario',impostazioni:'Impostazioni',sync:LOCAL_ONLY?'Backup':'Sincronizzazione e backup'};
+const MENU_VIEWS={csvimp:L('Importa test da file','Import tests from file'),badge:L('Badge per il forum','Forum badge'),feedback:L('Segnala un problema o un\'idea','Report a problem or an idea'),aiexp:L('Esporta per AI','Export for AI'),alimentazione:'Alimentazione',icp:'Analisi ICP',spese:'Spese',homecfg:'Personalizza la Home',pdf:'Report PDF',scorte:'Scorte e consumabili',attrezzatura:'Attrezzatura',report:'Report settimanale',ai:'Assistente AI',guida:'Guida',dosi:'Dosaggio',manut:'Manutenzione',osmosi:'Osmosi',diario:'Diario',impostazioni:'Impostazioni',sync:LOCAL_ONLY?'Backup':'Sincronizzazione e backup'};
 function segBar(v){ return `<div class="seg">${SUBS[v].map(([k,l])=>`<button class="${k===sub?'on':''}" data-sub="${k}">${l}</button>`).join('')}</div>` }
 function backBar(){ return `<div class="back"><button data-go="menu">‹ Menu</button><h1>${MENU_VIEWS[view]}</h1></div>` }
 const VIEWS={
@@ -2873,6 +2971,7 @@ const VIEWS={
   scorte:()=>backBar()+vScorte(),
   pdf:()=>backBar()+vPDF(),
   aiexp:()=>backBar()+vAIExp(),
+  csvimp:()=>backBar()+vCsvImp(),
   badge:()=>backBar()+vBadge(),
   feedback:()=>backBar()+vFeedback(),
   homecfg:vHomeCfg,
@@ -3030,7 +3129,7 @@ function bind(){
     if(photoSel){ const i=photoSel.indexOf(id); if(i>=0) photoSel.splice(i,1); else photoSel.push(id);
       if(photoSel.length===2){ const [x,y]=photoSel; photoSel=null; render(); openCompare(x,y); return } render(); return }
     openViewer(id) });
-  bindSync(); bindAnimali(); bindNotif(); bindGuida(); bindAI(); bindStockGear(); bindPro(); bindCatalog(); bindPDF(); bindAIExp(); bindBadge(); bindFeedback();
+  bindSync(); bindAnimali(); bindNotif(); bindGuida(); bindAI(); bindStockGear(); bindPro(); bindCatalog(); bindPDF(); bindAIExp(); bindBadge(); bindFeedback(); bindCsvImp();
   { const ta=document.getElementById('tpApply'); if(ta) ta.onclick=()=>{ const k=document.getElementById('tpSel').value, pr=TPROF[k]; if(!pr){ toast(L('Scegli prima il tipo di vasca','Pick the tank type first')); return }
     for(const [p,[lo,hi]] of Object.entries(pr.t)){ const a=document.querySelector(`[name=lo_${p}]`), b=document.querySelector(`[name=hi_${p}]`); if(a&&b){ a.value=String(lo).replace('.',','); b.value=String(hi).replace('.',','); a.style.borderColor=b.style.borderColor='var(--acc)' } }
     toast(L('Range compilati: controlla e premi Salva impostazioni','Ranges filled in: check them and tap Save settings')) } } app.querySelectorAll('[data-skip]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); openSkip(b.dataset.skip) }); bindDrive(); bindHomeCfg(); bindSpese(); bindFeed(); bindICP();
