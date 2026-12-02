@@ -1620,7 +1620,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.17.1';
+const APP_VERSION='1.17.2';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2861,8 +2861,8 @@ function vSet(){
     <div class="small mut" style="margin:2px 0 8px">${L('Usa la densità registrata con i test (o la più vicina entro 7 giorni) e riporta calcio, KH e magnesio alla tua densità di riferimento, il centro del range Densità (ora '+String(salRef()).replace('.',',')+'). Così evaporazione o rabbocchi non sembrano consumi. I valori mostrati restano quelli misurati.','Uses the density logged with the tests (or the nearest within 7 days) and scales calcium, KH and magnesium to your reference density, the middle of your Density range (now '+salRef()+'). This way evaporation or top-offs don\'t look like consumption. Displayed values stay as measured.')}</div>
     <div class="small mut" style="margin-top:4px">Facoltativo: se compilato, l'effetto dei cambi d'acqua viene sottratto dal calcolo dei consumi.</div></div>
   <div class="card"><h2>Range obiettivo</h2>
-    <div class="row" style="margin-bottom:6px;flex-wrap:nowrap;align-items:flex-end"><div class="f" style="flex:1"><label>${L('Tipo di vasca','Tank type')}</label><select name="tankType" id="tpSel"><option value="">${L('— scegli —','— choose —')}</option>${Object.keys(TPROF).map(k=>`<option value="${k}" ${s.tankType===k?'selected':''}>${tprofName(k)}</option>`).join('')}</select></div><button type="button" class="btn sm sec" id="tpApply">${L('Applica i range','Apply ranges')}</button></div>
-    <div class="small mut" style="margin-bottom:10px">${L('Imposta tutti i range con valori di partenza adatti al tipo di vasca. Poi puoi ritoccarli uno per uno; diventano effettivi quando premi Salva impostazioni.','Sets all ranges to starting values suited to the tank type. You can then adjust them one by one; they take effect when you tap Save settings.')}</div>`;
+    <div class="row" style="margin-bottom:6px;flex-wrap:nowrap;align-items:flex-end"><div class="f" style="flex:1"><label>${L('Tipo di vasca','Tank type')}</label><select name="tankType" id="tpSel"><option value="">${L('— scegli —','— choose —')}</option>${Object.keys(TPROF).map(k=>`<option value="${k}" ${s.tankType===k?'selected':''}>${tprofName(k)}</option>`).join('')}</select></div></div>
+    <div class="small mut" style="margin-bottom:10px">${L('Scegliendo il tipo di vasca, tutti i range qui sotto si compilano con valori di partenza adatti. Poi puoi ritoccarli uno per uno; diventano effettivi quando premi Salva impostazioni.','Picking the tank type fills in all the ranges below with suitable starting values. You can then adjust them one by one; they take effect when you tap Save settings.')}</div>`;
   for(const p of Object.keys(P)){ const [lo,hi]=tgt(p); const show=(s.showParams||[]).includes(p);
     h+=`<div class="row" style="margin-bottom:6px"><label style="min-width:96px;font-size:13px"><input type="checkbox" name="show_${p}" ${show?'checked':''} style="width:auto;margin-right:6px">${P[p].n}</label>
       <input name="lo_${p}" inputmode="decimal" value="${String(lo).replace('.',',')}" style="flex:1;min-width:70px"><span class="mut">–</span><input name="hi_${p}" inputmode="decimal" value="${String(hi).replace('.',',')}" style="flex:1;min-width:70px"></div>` }
@@ -3130,9 +3130,9 @@ function bind(){
       if(photoSel.length===2){ const [x,y]=photoSel; photoSel=null; render(); openCompare(x,y); return } render(); return }
     openViewer(id) });
   bindSync(); bindAnimali(); bindNotif(); bindGuida(); bindAI(); bindStockGear(); bindPro(); bindCatalog(); bindPDF(); bindAIExp(); bindBadge(); bindFeedback(); bindCsvImp();
-  { const ta=document.getElementById('tpApply'); if(ta) ta.onclick=()=>{ const k=document.getElementById('tpSel').value, pr=TPROF[k]; if(!pr){ toast(L('Scegli prima il tipo di vasca','Pick the tank type first')); return }
+  { const ts=document.getElementById('tpSel'); if(ts) ts.addEventListener('change',()=>{ const k=ts.value, pr=TPROF[k]; if(!pr) return;
     for(const [p,[lo,hi]] of Object.entries(pr.t)){ const a=document.querySelector(`[name=lo_${p}]`), b=document.querySelector(`[name=hi_${p}]`); if(a&&b){ a.value=String(lo).replace('.',','); b.value=String(hi).replace('.',','); a.style.borderColor=b.style.borderColor='var(--acc)' } }
-    toast(L('Range compilati: controlla e premi Salva impostazioni','Ranges filled in: check them and tap Save settings')) } } app.querySelectorAll('[data-skip]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); openSkip(b.dataset.skip) }); bindDrive(); bindHomeCfg(); bindSpese(); bindFeed(); bindICP();
+    toast(L('Range compilati: controlla e premi Salva impostazioni','Ranges filled in: check them and tap Save settings')) }) } app.querySelectorAll('[data-skip]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); openSkip(b.dataset.skip) }); bindDrive(); bindHomeCfg(); bindSpese(); bindFeed(); bindICP();
   const wg=document.getElementById('wGo'), wx=document.getElementById('wX');
   const wn=document.getElementById('wName'); if(wn) wn.onchange=()=>setUserName(wn.value);
   if(wg) wg.onclick=async()=>{ if(wn) setUserName(wn.value); S.settings=Object.assign(clone(S.settings),{welcomed:true}); await saveSettings(); go('impostazioni') };
