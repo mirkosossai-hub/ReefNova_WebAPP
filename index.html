@@ -909,7 +909,10 @@ function bdgAge(){ const sd=S.settings.startDate; if(!sd) return ''; const st=da
   if(y) return L(`attiva da ${y} ${y===1?'anno':'anni'}${m?` e ${m} ${m===1?'mese':'mesi'}`:''}`,`running for ${y} ${y===1?'year':'years'}${m?` ${m} ${m===1?'month':'months'}`:''}`);
   if(mo) return L(`attiva da ${mo} ${mo===1?'mese':'mesi'}`,`running for ${mo} ${mo===1?'month':'months'}`);
   return L(`attiva da ${d} ${d===1?'giorno':'giorni'}`,`running for ${d} ${d===1?'day':'days'}`) }
-function bdgMode(){ const m=dmode(); return m==='aio'?'All In One':m==='reactor'?L('reattore di calcio','calcium reactor'):'Balling' }
+function bdgMode(){ const m=dmode(); if(m==='reactor') return L('Reattore di calcio','Calcium reactor');
+  const k=m==='aio'?'aio':'balling', S2=S.settings, id=k==='aio'?S2.aioProd:S2.ballProd, x=(CATALOG[k]||[]).find(y=>y.id===id);
+  const prod=x?x.label:id==='other'?productLabel(k):''; const base=k==='aio'?'All In One':'Balling';
+  return prod?(prod.toLowerCase().includes(base.toLowerCase())||prod.toLowerCase().includes('aio')?prod:`${base} ${prod}`):base }
 function bdgData(){ const vals=[]; let last=0;
   for(const p of bdgSel()){ const l=lastVal(p); if(!l) continue; last=Math.max(last,l.ts); vals.push({p,n:p==='no3'?'NO₃':p==='po4'?'PO₄':p==='den'?L('Dens.','SG'):p==='temp'?'T':p==='ca'?'Ca':p==='mg'?'Mg':P[p].n,v:fmt(l.v,P[p].d),u:p==='temp'?'°C':'',st:status(p,l.v)}) }
   return {name:tankName(),vol:vol(),gross:num(S.settings.volGross)||null,age:bdgShowAge?bdgAge():'',mode:bdgMode(),vals,last} }
@@ -1621,7 +1624,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.17.3';
+const APP_VERSION='1.17.4';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
