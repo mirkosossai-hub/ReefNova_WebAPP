@@ -902,7 +902,7 @@ function bindAIExp(){
 /* ---------- Badge per la firma del forum ---------- */
 const SITE_URL=''; // indirizzo pubblico dell'app (es. pagina Google Play): se impostato, il badge BBCode lo collega
 let bdgVals=null, bdgShowAge=true;
-const BDG_ALL=['kh','ca','mg','no3','po4','den','temp'];
+const BDG_ALL=['kh','ca','mg','no3','po4','no2','nh4','den','temp'];
 function bdgSel(){ if(!bdgVals){ try{ bdgVals=JSON.parse(lsGet('reeflog.badge')||'null') }catch(e){} if(!Array.isArray(bdgVals)) bdgVals=['kh','ca','mg','no3','po4'] } return bdgVals }
 function bdgAge(){ const sd=S.settings.startDate; if(!sd) return ''; const st=day0(new Date(sd+'T00:00').getTime()); if(!isFinite(st)) return '';
   const d=Math.floor((day0(Date.now())-st)/DAY); if(d<1) return ''; const mo=Math.floor(d/30.44), y=Math.floor(mo/12), m=mo%12;
@@ -914,16 +914,21 @@ function bdgMode(){ const m=dmode(); if(m==='reactor') return L('Reattore di cal
   const prod=x?x.label:id==='other'?productLabel(k):''; const base=k==='aio'?'All In One':'Balling';
   return prod?(prod.toLowerCase().includes(base.toLowerCase())||prod.toLowerCase().includes('aio')?prod:`${base} ${prod}`):base }
 function bdgData(){ const vals=[]; let last=0;
-  for(const p of bdgSel()){ const l=lastVal(p); if(!l) continue; last=Math.max(last,l.ts); vals.push({p,n:p==='no3'?'NO₃':p==='po4'?'PO₄':p==='den'?L('Dens.','SG'):p==='temp'?'T':p==='ca'?'Ca':p==='mg'?'Mg':P[p].n,v:fmt(l.v,P[p].d),u:p==='temp'?'°C':'',st:status(p,l.v)}) }
+  for(const p of bdgSel()){ const l=lastVal(p); if(!l) continue; last=Math.max(last,l.ts); vals.push({p,n:p==='no3'?'NO₃':p==='po4'?'PO₄':p==='no2'?'NO₂':p==='nh4'?'NH₄':p==='den'?L('Dens.','SG'):p==='temp'?'T':p==='ca'?'Ca':p==='mg'?'Mg':P[p].n,v:fmt(l.v,P[p].d),u:p==='temp'?'°C':'',st:status(p,l.v)}) }
   return {name:tankName(),vol:vol(),gross:num(S.settings.volGross)||null,age:bdgShowAge?bdgAge():'',mode:bdgMode(),vals,last} }
 function drawBadge(sc=1){
   const D=bdgData(), W=600, H=110, c=document.createElement('canvas'); c.width=W*sc; c.height=H*sc; const g=c.getContext('2d'); g.scale(sc,sc); const F='system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
   const rr=(x,y,w,h,r)=>{ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath() };
   const bg=g.createLinearGradient(0,0,W,H); bg.addColorStop(0,'#07131c'); bg.addColorStop(1,'#10303f'); rr(.5,.5,W-1,H-1,12); g.fillStyle=bg; g.fill(); g.strokeStyle='#1f4153'; g.lineWidth=1; g.stroke();
-  // logo: cerchio con stella "nova"
-  const cx=52, cy=55, gr=g.createRadialGradient(cx-8,cy-10,4,cx,cy,36); gr.addColorStop(0,'#5fe3ef'); gr.addColorStop(1,'#0e6f80'); g.beginPath(); g.arc(cx,cy,34,0,Math.PI*2); g.fillStyle=gr; g.fill();
-  g.fillStyle='#fff'; g.beginPath(); for(let i=0;i<8;i++){ const a=i*Math.PI/4-Math.PI/2, r=i%2?6:22; g.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r) } g.closePath(); g.fill();
-  g.beginPath(); g.arc(cx,cy,4,0,Math.PI*2); g.fillStyle='#2ec4d6'; g.fill();
+  // logo ReefNova (stesso disegno dell'icona): cerchio, onde, stella
+  { const sc=68/480, ox=52-256*sc, oy=55-256*sc; g.save(); g.translate(ox,oy); g.scale(sc,sc);
+    const gr=g.createRadialGradient(194,164,10,256,256,300); gr.addColorStop(0,'#6ff0f8'); gr.addColorStop(.55,'#1fa9bb'); gr.addColorStop(1,'#0b5566');
+    g.beginPath(); g.arc(256,256,240,0,Math.PI*2); g.fillStyle=gr; g.fill();
+    g.save(); g.beginPath(); g.arc(256,256,240,0,Math.PI*2); g.clip();
+    g.globalAlpha=.55; g.fillStyle='#0b4f5e'; g.fill(new Path2D('M0 372C70 340 130 400 200 372S330 340 400 372S480 400 512 372L512 512L0 512Z'));
+    g.globalAlpha=.7; g.fillStyle='#083d49'; g.fill(new Path2D('M0 410C80 385 150 435 230 410S380 385 512 412L512 512L0 512Z')); g.restore();
+    g.globalAlpha=1; g.fillStyle='#fff'; g.fill(new Path2D('M256 70C268 170 286 214 372 236C286 258 268 300 256 400C244 300 226 258 140 236C226 214 244 170 256 70Z'));
+    g.beginPath(); g.arc(256,236,18,0,Math.PI*2); g.fillStyle='#2ec4d6'; g.fill(); g.restore() }
   const x0=100, fit=(t,max)=>{ while(t.length>3&&g.measureText(t).width>max) t=t.slice(0,-2)+'…'; return t };
   g.textBaseline='alphabetic'; g.fillStyle='#e6f1f6'; g.font=`700 19px ${F}`; g.fillText(fit(`${D.name} · ${D.gross?fmt(D.gross,0)+' L':fmt(D.vol,0)+' '+L('L netti','L net')}`,370),x0,32);
   g.fillStyle='#8aa7b6'; g.font=`13px ${F}`; g.fillText(fit([D.mode,D.age].filter(Boolean).join(' · '),370),x0,52);
@@ -936,7 +941,7 @@ function drawBadge(sc=1){
     g.fillStyle='#8aa7b6'; g.font=`12px ${F}`; g.fillText(a,x+19,85.5); g.fillStyle='#e6f1f6'; g.font=`700 13px ${F}`; g.fillText(b,x+19+aw,85.5); x+=w+6 }
   if(!D.vals.length){ g.fillStyle='#8aa7b6'; g.font=`italic 12px ${F}`; g.fillText(L('Nessun test ancora registrato','No tests logged yet'),x0,86) }
   return c }
-function bdgBB(){ const D=bdgData(), sub=s=>s.replace('NO₃','NO3').replace('PO₄','PO4');
+function bdgBB(){ const D=bdgData(), sub=s=>s.replace('NO₃','NO3').replace('PO₄','PO4').replace('NO₂','NO2').replace('NH₄','NH4');
   const vals=D.vals.map(v=>`${sub(v.n)} [b]${v.v}${v.u}[/b]`).join(' · ');
   const brand=SITE_URL?`[url=${SITE_URL}]ReefNova[/url]`:'ReefNova';
   return `[b][color=#2ec4d6]${D.name}[/color][/b] · ${D.gross?fmt(D.gross,0)+' L':fmt(D.vol,0)+' '+L('L netti','L net')} · ${D.mode}${D.age?' · '+D.age:''}\n${vals?vals+(D.last?` [size=85](${new Date(D.last).toLocaleDateString(LOC)})[/size]`:'')+'\n':''}[size=85]${L('Gestita con','Managed with')} [b]${brand}[/b][/size]` }
@@ -945,7 +950,7 @@ function vBadge(){
   return `<div class="card"><div class="small">${L('Un riquadro con i dati della vasca da mettere nella <b>firma del forum</b>: compare sotto ogni tuo messaggio. Si aggiorna quando lo rigeneri.','A box with your tank data for your <b>forum signature</b>: it appears under every post you write. It updates when you generate it again.')}</div>
     <div style="margin:12px 0;overflow-x:auto"><img id="bdgImg" alt="badge" style="width:100%;max-width:600px;display:block;border-radius:12px"></div>
     <div class="small mut" style="margin-bottom:8px">${L('Il nome è quello della vasca (lo cambi in Impostazioni); per i litri lordi compila "Volume lordo" in Impostazioni, altrimenti compaiono i litri netti.','The name is the tank name (change it in Settings); for gross litres fill in "Gross volume" in Settings, otherwise net litres are shown.')}</div>
-    <div class="small mut" style="margin-bottom:6px">${L('Valori da mostrare','Values to show')}</div>
+    <div class="small mut" style="margin-bottom:6px">${L('Valori da mostrare (nell\'immagine ce ne stanno 5-6; il testo per la firma li mostra tutti)','Values to show (the image fits 5-6; the signature text shows them all)')}</div>
     <div class="chips" data-noi18n>${BDG_ALL.map(p=>`<button class="chip ${sel.includes(p)?'on':''}" data-bdg="${p}">${P[p].n}</button>`).join('')}<button class="chip ${bdgShowAge?'on':''}" id="bdgAge">${L('Età della vasca','Tank age')}</button></div></div>
   <div class="card"><h2>${L('1 · Testo per la firma (consigliato)','1 · Signature text (recommended)')}</h2>
     <div class="small">${L('Va bene per Danireef e per tutti i forum con BBCode: copialo e incollalo in <b>Pannello di controllo → Profilo → Modifica firma</b>. Non serve caricare immagini.','Works on any forum with BBCode: copy it and paste it into your profile signature settings. No image upload needed.')}</div>
@@ -1624,7 +1629,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.17.4';
+const APP_VERSION='1.17.6';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
