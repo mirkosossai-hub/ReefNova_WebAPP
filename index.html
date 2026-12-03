@@ -912,7 +912,7 @@ function bdgAge(){ const sd=S.settings.startDate; if(!sd) return ''; const st=da
 function bdgMode(){ const m=dmode(); return m==='aio'?'All In One':m==='reactor'?L('reattore di calcio','calcium reactor'):'Balling' }
 function bdgData(){ const vals=[]; let last=0;
   for(const p of bdgSel()){ const l=lastVal(p); if(!l) continue; last=Math.max(last,l.ts); vals.push({p,n:p==='no3'?'NO₃':p==='po4'?'PO₄':p==='den'?L('Dens.','SG'):p==='temp'?'T':p==='ca'?'Ca':p==='mg'?'Mg':P[p].n,v:fmt(l.v,P[p].d),u:p==='temp'?'°C':'',st:status(p,l.v)}) }
-  return {name:tx(tankName()),vol:vol(),age:bdgShowAge?bdgAge():'',mode:bdgMode(),vals,last} }
+  return {name:tankName(),vol:vol(),gross:num(S.settings.volGross)||null,age:bdgShowAge?bdgAge():'',mode:bdgMode(),vals,last} }
 function drawBadge(sc=1){
   const D=bdgData(), W=600, H=110, c=document.createElement('canvas'); c.width=W*sc; c.height=H*sc; const g=c.getContext('2d'); g.scale(sc,sc); const F='system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
   const rr=(x,y,w,h,r)=>{ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath() };
@@ -922,7 +922,7 @@ function drawBadge(sc=1){
   g.fillStyle='#fff'; g.beginPath(); for(let i=0;i<8;i++){ const a=i*Math.PI/4-Math.PI/2, r=i%2?6:22; g.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r) } g.closePath(); g.fill();
   g.beginPath(); g.arc(cx,cy,4,0,Math.PI*2); g.fillStyle='#2ec4d6'; g.fill();
   const x0=100, fit=(t,max)=>{ while(t.length>3&&g.measureText(t).width>max) t=t.slice(0,-2)+'…'; return t };
-  g.textBaseline='alphabetic'; g.fillStyle='#e6f1f6'; g.font=`700 19px ${F}`; g.fillText(fit(`${D.name} · ${fmt(D.vol,0)} L`,370),x0,32);
+  g.textBaseline='alphabetic'; g.fillStyle='#e6f1f6'; g.font=`700 19px ${F}`; g.fillText(fit(`${D.name} · ${D.gross?fmt(D.gross,0)+' L':fmt(D.vol,0)+' '+L('L netti','L net')}`,370),x0,32);
   g.fillStyle='#8aa7b6'; g.font=`13px ${F}`; g.fillText(fit([D.mode,D.age].filter(Boolean).join(' · '),370),x0,52);
   g.textAlign='right'; g.fillStyle='#2ec4d6'; g.font=`700 14px ${F}`; g.fillText('ReefNova',W-14,24);
   if(D.last){ g.fillStyle='#8aa7b6'; g.font=`11px ${F}`; g.fillText(new Date(D.last).toLocaleDateString(LOC,{day:'2-digit',month:'2-digit',year:'2-digit'}),W-14,40) } g.textAlign='left';
@@ -936,11 +936,12 @@ function drawBadge(sc=1){
 function bdgBB(){ const D=bdgData(), sub=s=>s.replace('NO₃','NO3').replace('PO₄','PO4');
   const vals=D.vals.map(v=>`${sub(v.n)} [b]${v.v}${v.u}[/b]`).join(' · ');
   const brand=SITE_URL?`[url=${SITE_URL}]ReefNova[/url]`:'ReefNova';
-  return `[b][color=#2ec4d6]${D.name}[/color][/b] · ${fmt(D.vol,0)} L · ${D.mode}${D.age?' · '+D.age:''}\n${vals?vals+(D.last?` [size=85](${new Date(D.last).toLocaleDateString(LOC)})[/size]`:'')+'\n':''}[size=85]${L('Gestita con','Managed with')} [b]${brand}[/b][/size]` }
+  return `[b][color=#2ec4d6]${D.name}[/color][/b] · ${D.gross?fmt(D.gross,0)+' L':fmt(D.vol,0)+' '+L('L netti','L net')} · ${D.mode}${D.age?' · '+D.age:''}\n${vals?vals+(D.last?` [size=85](${new Date(D.last).toLocaleDateString(LOC)})[/size]`:'')+'\n':''}[size=85]${L('Gestita con','Managed with')} [b]${brand}[/b][/size]` }
 function vBadge(){
   const sel=bdgSel();
   return `<div class="card"><div class="small">${L('Un riquadro con i dati della vasca da mettere nella <b>firma del forum</b>: compare sotto ogni tuo messaggio. Si aggiorna quando lo rigeneri.','A box with your tank data for your <b>forum signature</b>: it appears under every post you write. It updates when you generate it again.')}</div>
     <div style="margin:12px 0;overflow-x:auto"><img id="bdgImg" alt="badge" style="width:100%;max-width:600px;display:block;border-radius:12px"></div>
+    <div class="small mut" style="margin-bottom:8px">${L('Il nome è quello della vasca (lo cambi in Impostazioni); per i litri lordi compila "Volume lordo" in Impostazioni, altrimenti compaiono i litri netti.','The name is the tank name (change it in Settings); for gross litres fill in "Gross volume" in Settings, otherwise net litres are shown.')}</div>
     <div class="small mut" style="margin-bottom:6px">${L('Valori da mostrare','Values to show')}</div>
     <div class="chips" data-noi18n>${BDG_ALL.map(p=>`<button class="chip ${sel.includes(p)?'on':''}" data-bdg="${p}">${P[p].n}</button>`).join('')}<button class="chip ${bdgShowAge?'on':''}" id="bdgAge">${L('Età della vasca','Tank age')}</button></div></div>
   <div class="card"><h2>${L('1 · Testo per la firma (consigliato)','1 · Signature text (recommended)')}</h2>
@@ -1620,7 +1621,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.17.2';
+const APP_VERSION='1.17.3';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2810,8 +2811,9 @@ function vDiario(){
 function vSet(){
   const s=S.settings;
   let h=langCard()+vAISettings()+vNotif()+`<form id="fSet"><div class="card"><h2>Tu</h2><div class="f"><label>Il tuo nome (per il saluto in Home, vale per tutte le vasche)</label><input name="uname" placeholder="es. Mirko" value="${esc(userName())}"></div></div><div class="card"><h2>Vasca</h2>
-    <div class="row"><div class="f"><label>Volume netto d'acqua (L)</label><input name="volume" inputmode="decimal" placeholder="es. 200" value="${esc(String(s.volume??'').replace('.',','))}"></div></div>
-    <div class="small mut" style="margin-top:4px">Volume reale (vasca + sump, tolte rocce e sabbia). Influisce su tutti i calcoli.</div></div>
+    <div class="f" style="margin-bottom:8px"><label>${L('Nome della vasca','Tank name')}</label><input name="tankNameIn" maxlength="40" value="${esc(tankName())}"></div>
+    <div class="row"><div class="f"><label>Volume netto d'acqua (L)</label><input name="volume" inputmode="decimal" placeholder="es. 200" value="${esc(String(s.volume??'').replace('.',','))}"></div><div class="f"><label>${L('Volume lordo (L)','Gross volume (L)')}</label><input name="volGross" inputmode="decimal" placeholder="${L('facoltativo','optional')}" value="${esc(String(s.volGross??'').replace('.',','))}"></div></div>
+    <div class="small mut" style="margin-top:4px">Volume reale (vasca + sump, tolte rocce e sabbia). Influisce su tutti i calcoli.</div><div class="small mut" style="margin-top:2px">${L('Il volume lordo (la capienza della vasca) è facoltativo: serve solo per il badge del forum.','The gross volume (tank capacity) is optional: it is only used for the forum badge.')}</div></div>
   <div class="card"><h2>Avvio e manutenzione</h2>
     <div class="f"><label>Avvio / maturazione</label><select name="startMode" id="stMode">
       <option value="fixed" ${startMode()==='fixed'?'selected':''}>Protocollo a durata fissa (es. Yorah)</option>
@@ -3200,7 +3202,8 @@ function bind(){
     };
     fS.onsubmit=async e=>{ e.preventDefault(); const o=formVals(fS); const s=clone(S.settings);
       setUserName(o.uname||'');
-      s.volume=num(o.volume)||s.volume;
+      s.volume=num(o.volume)||s.volume; s.volGross=num(o.volGross)||null;
+      { const nn=String(o.tankNameIn||'').trim().slice(0,40); if(nn&&nn!==tankName()){ const t=tanks(), x=t.find(y=>y.id===curTank()); if(x){ x.name=nn; saveTanks(t) } } }
       s.conc={ca:num(o.c_ca)??'',kh:num(o.c_kh)??'',mg:num(o.c_mg)??''};
       s.salt={ca:num(o.s_ca)??'',kh:num(o.s_kh)??'',mg:num(o.s_mg)??''}; s.salComp=!!o.salComp;
       s.aio={ca:num(o.a_ca)??'',kh:num(o.a_kh)??'',mg:num(o.a_mg)??''};
