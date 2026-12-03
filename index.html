@@ -933,7 +933,7 @@ function drawBadge(sc=1){
   g.textBaseline='alphabetic'; g.fillStyle='#e6f1f6'; g.font=`700 19px ${F}`; g.fillText(fit(`${D.name} · ${D.gross?fmt(D.gross,0)+' L':fmt(D.vol,0)+' '+L('L netti','L net')}`,370),x0,32);
   g.fillStyle='#8aa7b6'; g.font=`13px ${F}`; g.fillText(fit([D.mode,D.age].filter(Boolean).join(' · '),370),x0,52);
   g.textAlign='right'; g.fillStyle='#2ec4d6'; g.font=`700 14px ${F}`; g.fillText('ReefNova',W-14,24);
-  if(D.last){ g.fillStyle='#8aa7b6'; g.font=`11px ${F}`; g.fillText(new Date(D.last).toLocaleDateString(LOC,{day:'2-digit',month:'2-digit',year:'2-digit'}),W-14,40) } g.textAlign='left';
+  g.textAlign='left';
   let x=x0; const COL={'s-ok':'#3fcf8e','s-warn':'#f4b942','s-bad':'#ef5d5d'};
   for(const v of D.vals){ g.font=`12px ${F}`; const a=v.n+' ', aw=g.measureText(a).width; g.font=`700 13px ${F}`; const b=v.v+v.u, bw=g.measureText(b).width, w=aw+bw+26;
     if(x+w>W-10) break; rr(x,68,w,26,13); g.fillStyle='#14303f'; g.fill(); g.strokeStyle='#1f4153'; g.stroke();
@@ -944,7 +944,7 @@ function drawBadge(sc=1){
 function bdgBB(){ const D=bdgData(), sub=s=>s.replace('NO₃','NO3').replace('PO₄','PO4').replace('NO₂','NO2').replace('NH₄','NH4');
   const vals=D.vals.map(v=>`${sub(v.n)} [b]${v.v}${v.u}[/b]`).join(' · ');
   const brand=SITE_URL?`[url=${SITE_URL}]ReefNova[/url]`:'ReefNova';
-  return `[b][color=#2ec4d6]${D.name}[/color][/b] · ${D.gross?fmt(D.gross,0)+' L':fmt(D.vol,0)+' '+L('L netti','L net')} · ${D.mode}${D.age?' · '+D.age:''}\n${vals?vals+(D.last?` [size=85](${new Date(D.last).toLocaleDateString(LOC)})[/size]`:'')+'\n':''}[size=85]${L('Gestita con','Managed with')} [b]${brand}[/b][/size]` }
+  return `[b][color=#2ec4d6]${D.name}[/color][/b] · ${D.gross?fmt(D.gross,0)+' L':fmt(D.vol,0)+' '+L('L netti','L net')} · ${D.mode}${D.age?' · '+D.age:''}\n${vals?vals+'\n':''}[size=85]${L('Gestita con','Managed with')} [b]${brand}[/b][/size]` }
 function vBadge(){
   const sel=bdgSel();
   return `<div class="card"><div class="small">${L('Un riquadro con i dati della vasca da mettere nella <b>firma del forum</b>: compare sotto ogni tuo messaggio. Si aggiorna quando lo rigeneri.','A box with your tank data for your <b>forum signature</b>: it appears under every post you write. It updates when you generate it again.')}</div>
@@ -1629,7 +1629,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.17.6';
+const APP_VERSION='1.17.8';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
