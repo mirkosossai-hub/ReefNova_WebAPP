@@ -1642,7 +1642,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.18.2';
+const APP_VERSION='1.18.3';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2005,7 +2005,7 @@ const GUIDE=[
   <p>Poi inserisci il primo test con il pulsante <b>＋</b> in basso.</p>`},
  {id:'navigazione',i:'🧭',t:'Come muoversi',b:`<ul><li><b>Home</b>: riassunto della vasca, cioè avvio, cose da fare, ultimi valori e triade.</li>
   <li><b>Parametri</b>: nuovo test, grafici e storico.</li>
-  <li><b>＋</b>: aggiunge velocemente test, dosi, cambi d'acqua, TDS, foto, animali, manutenzioni e note.</li>
+  <li><b>＋</b>: ${L('aggiunge velocemente test, dosi, cambi d\'acqua, pasti, foto, animali, manutenzioni, spese e note. Con <b>✎</b> scegli quali collegamenti vedere: ci sono anche Scatta e confronta, Scorta, Attrezzatura, TDS e, con la Pro, ICP, Chiedi all\'AI e Riconosci specie.','quickly adds tests, doses, water changes, feedings, photos, livestock, maintenance, expenses and notes. With <b>✎</b> you choose which shortcuts to show: there are also Shoot & compare, Stock, Equipment, TDS and, with Pro, ICP, Ask the AI and Identify species.')}</li>
   <li><b>Vasca</b>: animali, coralli e foto.</li>
   <li><b>Menu</b>: dosaggio, manutenzione, osmosi, diario, impostazioni, backup e questa guida.</li></ul>
   <p>Il pulsante <b>?</b> in alto apre la spiegazione della sezione in cui ti trovi. Il tasto indietro di Android torna alla sezione precedente; dalla Home chiede se vuoi uscire.</p>`},
@@ -3053,23 +3053,40 @@ function vMenu(){
   return `<div style="margin-top:6px">`+items.map(([k,i,t,d])=>`<div class="mitem" data-go="${k}"><i>${i}</i><div class="t"><b>${t}</b><span>${d}</span></div><span class="mut">›</span></div>`).join('')+`</div>`;
 }
 let evPreset=null;
+// collegamenti rapidi del pulsante +: l'utente sceglie quali vedere
+const QA_ALL=[['test','🧪','Test'],['dose','💧','Dose'],['wc','🔄','Cambio acqua'],['feed','🍤','Pasto'],['tds','🚰','TDS'],['photo','📷','Foto'],['shot','📸',L('Scatta e confronta','Shoot & compare')],['lv','🐠','Animale'],['maint','🔧','Manutenz.'],['exp','💶','Spesa'],['stock','📦',L('Scorta','Stock')],['gear','⚙️',L('Attrezzatura','Equipment')],['note','📝','Nota'],['icp','🔬','ICP',1],['ai','🤖',L('Chiedi all\'AI','Ask the AI'),1],['rec','🔍',L('Riconosci specie','Identify species'),1]];
+const QA_DEF=['test','dose','wc','feed','tds','photo','lv','maint','exp','note','icp'];
+function qaSel(){ try{ const a=JSON.parse(lsGet('reeflog.qa')||'null'); if(Array.isArray(a)) return a }catch(e){} return QA_DEF }
+let qaEdit=false;
 function openSheet(){
-  const el=document.getElementById('sheet');
-  const A=[['test','🧪','Test'],['dose','💧','Dose'],['wc','🔄','Cambio acqua'],['feed','🍤','Pasto'],['tds','🚰','TDS'],['photo','📷','Foto'],['lv','🐠','Animale'],['maint','🔧','Manutenz.'],['exp','💶','Spesa'],['note','📝','Nota'],...(isPro()?[['icp','🔬','ICP']]:[])];
-  el.innerHTML=`<div class="pane"><div class="row" style="justify-content:space-between;margin-bottom:12px"><b>Aggiungi</b><button class="btn sm sec" id="shX">✕</button></div><div class="acts">${A.map(([k,i,l])=>`<button data-qa="${k}"><i>${i}</i>${l}</button>`).join('')}</div></div>`;
+  const el=document.getElementById('sheet'), sel=qaSel(), avail=QA_ALL.filter(x=>!x[3]||isPro());
+  const A=qaEdit?avail:avail.filter(x=>sel.includes(x[0]));
+  el.innerHTML=`<div class="pane"><div class="row" style="justify-content:space-between;margin-bottom:12px;flex-wrap:nowrap"><b>${qaEdit?L('Scegli i collegamenti','Choose shortcuts'):'Aggiungi'}</b><div class="row" style="gap:6px;flex-wrap:nowrap">${qaEdit?`<button class="btn sm" id="qaDone">✓ ${L('Fatto','Done')}</button>`:`<button class="btn sm sec" id="qaEd" title="${L('Personalizza','Customize')}">✎</button>`}<button class="btn sm sec" id="shX">✕</button></div></div>
+    ${qaEdit?`<div class="small mut" style="margin:-4px 0 10px">${L('Tocca per mostrare o nascondere un collegamento.','Tap to show or hide a shortcut.')}</div>`:''}
+    <div class="acts">${A.map(([k,i,l])=>`<button data-qa="${k}" style="position:relative;${qaEdit&&!sel.includes(k)?'opacity:.35;':''}"><i>${i}</i>${l}${qaEdit?`<span style="position:absolute;top:4px;right:6px;font-size:12px">${sel.includes(k)?'✅':'⬜'}</span>`:''}</button>`).join('')}</div>
+    ${!qaEdit&&!A.length?`<div class="small mut" style="text-align:center">${L('Nessun collegamento: tocca ✎ per sceglierli.','No shortcuts: tap ✎ to choose them.')}</div>`:''}</div>`;
   el.classList.remove('hide');
-  el.onclick=e=>{ if(e.target===el) closeSheet() };
-  document.getElementById('shX').onclick=closeSheet;
-  el.querySelectorAll('[data-qa]').forEach(b=>b.onclick=()=>{ const k=b.dataset.qa; closeSheet();
+  el.onclick=e=>{ if(e.target===el){ qaEdit=false; closeSheet() } };
+  document.getElementById('shX').onclick=()=>{ qaEdit=false; closeSheet() };
+  const ed=document.getElementById('qaEd'); if(ed) ed.onclick=()=>{ qaEdit=true; openSheet() };
+  const dn=document.getElementById('qaDone'); if(dn) dn.onclick=()=>{ qaEdit=false; openSheet() };
+  el.querySelectorAll('[data-qa]').forEach(b=>b.onclick=()=>{ const k=b.dataset.qa;
+    if(qaEdit){ const cur=qaSel(), nx=cur.includes(k)?cur.filter(x=>x!==k):QA_ALL.map(x=>x[0]).filter(x=>cur.includes(x)||x===k); lsSet('reeflog.qa',JSON.stringify(nx)); openSheet(); return }
+    closeSheet();
     if(k==='test') go('param-nuovo');
     else if(k==='dose') go('dosi');
     else if(k==='wc'){ const t=S.tasks.find(x=>x.wc); if(t){ go('manut'); setTimeout(()=>{ doneOpen=t.id; render(); document.getElementById('fDone')?.scrollIntoView({block:'center'}) },60) } else { evPreset='wc'; go('diario') } }
     else if(k==='tds'){ go('osmosi'); setTimeout(()=>document.querySelector('#fTds input')?.focus(),80) }
     else if(k==='photo') document.getElementById('photoIn').click();
+    else if(k==='shot'){ if(!S.photos.length){ toast(L('Prima aggiungi almeno una foto della vasca','First add at least one tank photo')); go('vasca-foto'); return } go('vasca-foto'); setTimeout(()=>{ shotPick=true; photoSel=[]; render() },60) }
     else if(k==='lv'){ go('vasca-animali'); setTimeout(()=>{ lvEdit={}; lvPendingPhoto=null; render() },60) }
+    else if(k==='rec'){ go('vasca-animali'); setTimeout(()=>{ lvEdit={}; lvPendingPhoto=null; render(); toast(L('Scegli la foto, poi tocca ✨ Riconosci dalla foto','Pick the photo, then tap ✨ Identify from photo')); document.getElementById('lvPhotoIn').click() },60) }
     else if(k==='maint'){ go('manut') }
     else if(k==='feed'){ go('alimentazione'); if(!foods().length) setTimeout(()=>{ feedEdit={}; render() },60) }
     else if(k==='exp'){ go('spese'); setTimeout(()=>{ expEdit={}; render(); document.getElementById('fEx')?.scrollIntoView({block:'center'}) },60) }
+    else if(k==='stock'){ go('scorte'); setTimeout(()=>{ stockEdit={}; render() },60) }
+    else if(k==='gear'){ go('attrezzatura'); setTimeout(()=>{ gearEdit={}; render() },60) }
+    else if(k==='ai'){ go('ai'); setTimeout(()=>document.getElementById('aiIn')?.focus(),120) }
     else if(k==='icp'){ go('icp') }
     else { evPreset=k; go('diario') } });
 }
