@@ -916,12 +916,16 @@ function bdgMode(){ const m=dmode(); if(m==='reactor') return L('Reattore di cal
 function bdgData(){ const vals=[]; let last=0;
   for(const p of bdgSel()){ const l=lastVal(p); if(!l) continue; last=Math.max(last,l.ts); vals.push({p,n:p==='no3'?'NO₃':p==='po4'?'PO₄':p==='no2'?'NO₂':p==='nh4'?'NH₄':p==='den'?L('Dens.','SG'):p==='temp'?'T':p==='ca'?'Ca':p==='mg'?'Mg':P[p].n,v:fmt(l.v,P[p].d),u:p==='temp'?'°C':'',st:status(p,l.v)}) }
   return {name:tankName(),vol:vol(),gross:num(S.settings.volGross)||null,age:bdgShowAge?bdgAge():'',mode:bdgMode(),vals,last} }
-function drawBadge(sc=1){
-  const D=bdgData(), W=600, H=110, c=document.createElement('canvas'); c.width=W*sc; c.height=H*sc; const g=c.getContext('2d'); g.scale(sc,sc); const F='system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+function bdgBig(){ return lsGet('reeflog.badgeSize')==='big' }
+function drawBadge(sc=1,big=bdgBig()){
+  // due formati: compatto 468×64 (classico da firma) e grande 600×110
+  const K=big?{W:600,H:110,r:12,lc:[52,55],lr:34,x0:100,f1:19,y1:32,f2:13,y2:52,fb:14,yb:24,py:68,ph:26,fa:12,fv:13,tw:370}
+               :{W:468,H:64,r:10,lc:[32,32],lr:24,x0:66,f1:15,y1:21,f2:11,y2:36,fb:11,yb:17,py:42,ph:17,fa:10,fv:11,tw:300};
+  const D=bdgData(), W=K.W, H=K.H, c=document.createElement('canvas'); c.width=W*sc; c.height=H*sc; const g=c.getContext('2d'); g.scale(sc,sc); const F='system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
   const rr=(x,y,w,h,r)=>{ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath() };
-  const bg=g.createLinearGradient(0,0,W,H); bg.addColorStop(0,'#07131c'); bg.addColorStop(1,'#10303f'); rr(.5,.5,W-1,H-1,12); g.fillStyle=bg; g.fill(); g.strokeStyle='#1f4153'; g.lineWidth=1; g.stroke();
+  const bg=g.createLinearGradient(0,0,W,H); bg.addColorStop(0,'#07131c'); bg.addColorStop(1,'#10303f'); rr(.5,.5,W-1,H-1,K.r); g.fillStyle=bg; g.fill(); g.strokeStyle='#1f4153'; g.lineWidth=1; g.stroke();
   // logo ReefNova (stesso disegno dell'icona): cerchio, onde, stella
-  { const sc=68/480, ox=52-256*sc, oy=55-256*sc; g.save(); g.translate(ox,oy); g.scale(sc,sc);
+  { const s2=K.lr*2/480, ox=K.lc[0]-256*s2, oy=K.lc[1]-256*s2; g.save(); g.translate(ox,oy); g.scale(s2,s2);
     const gr=g.createRadialGradient(194,164,10,256,256,300); gr.addColorStop(0,'#6ff0f8'); gr.addColorStop(.55,'#1fa9bb'); gr.addColorStop(1,'#0b5566');
     g.beginPath(); g.arc(256,256,240,0,Math.PI*2); g.fillStyle=gr; g.fill();
     g.save(); g.beginPath(); g.arc(256,256,240,0,Math.PI*2); g.clip();
@@ -929,17 +933,17 @@ function drawBadge(sc=1){
     g.globalAlpha=.7; g.fillStyle='#083d49'; g.fill(new Path2D('M0 410C80 385 150 435 230 410S380 385 512 412L512 512L0 512Z')); g.restore();
     g.globalAlpha=1; g.fillStyle='#fff'; g.fill(new Path2D('M256 70C268 170 286 214 372 236C286 258 268 300 256 400C244 300 226 258 140 236C226 214 244 170 256 70Z'));
     g.beginPath(); g.arc(256,236,18,0,Math.PI*2); g.fillStyle='#2ec4d6'; g.fill(); g.restore() }
-  const x0=100, fit=(t,max)=>{ while(t.length>3&&g.measureText(t).width>max) t=t.slice(0,-2)+'…'; return t };
-  g.textBaseline='alphabetic'; g.fillStyle='#e6f1f6'; g.font=`700 19px ${F}`; g.fillText(fit(`${D.name} · ${D.gross?fmt(D.gross,0)+' L':fmt(D.vol,0)+' '+L('L netti','L net')}`,370),x0,32);
-  g.fillStyle='#8aa7b6'; g.font=`13px ${F}`; g.fillText(fit([D.mode,D.age].filter(Boolean).join(' · '),370),x0,52);
-  g.textAlign='right'; g.fillStyle='#2ec4d6'; g.font=`700 14px ${F}`; g.fillText('ReefNova',W-14,24);
+  const x0=K.x0, fit=(t,max)=>{ while(t.length>3&&g.measureText(t).width>max) t=t.slice(0,-2)+'…'; return t };
+  g.textBaseline='alphabetic'; g.fillStyle='#e6f1f6'; g.font=`700 ${K.f1}px ${F}`; g.fillText(fit(`${D.name} · ${D.gross?fmt(D.gross,0)+' L':fmt(D.vol,0)+' '+L('L netti','L net')}`,K.tw),x0,K.y1);
+  g.fillStyle='#8aa7b6'; g.font=`${K.f2}px ${F}`; g.fillText(fit([D.mode,D.age].filter(Boolean).join(' · '),K.tw),x0,K.y2);
+  g.textAlign='right'; g.fillStyle='#2ec4d6'; g.font=`700 ${K.fb}px ${F}`; g.fillText('ReefNova',W-(big?14:10),K.yb);
   g.textAlign='left';
-  let x=x0; const COL={'s-ok':'#3fcf8e','s-warn':'#f4b942','s-bad':'#ef5d5d'};
-  for(const v of D.vals){ g.font=`12px ${F}`; const a=v.n+' ', aw=g.measureText(a).width; g.font=`700 13px ${F}`; const b=v.v+v.u, bw=g.measureText(b).width, w=aw+bw+26;
-    if(x+w>W-10) break; rr(x,68,w,26,13); g.fillStyle='#14303f'; g.fill(); g.strokeStyle='#1f4153'; g.stroke();
-    g.beginPath(); g.arc(x+11,81,3.5,0,Math.PI*2); g.fillStyle=COL[v.st]||'#8aa7b6'; g.fill();
-    g.fillStyle='#8aa7b6'; g.font=`12px ${F}`; g.fillText(a,x+19,85.5); g.fillStyle='#e6f1f6'; g.font=`700 13px ${F}`; g.fillText(b,x+19+aw,85.5); x+=w+6 }
-  if(!D.vals.length){ g.fillStyle='#8aa7b6'; g.font=`italic 12px ${F}`; g.fillText(L('Nessun test ancora registrato','No tests logged yet'),x0,86) }
+  let x=x0; const COL={'s-ok':'#3fcf8e','s-warn':'#f4b942','s-bad':'#ef5d5d'}, pr=K.ph/2, cy=K.py+pr, ty=cy+K.fv*0.36;
+  for(const v of D.vals){ g.font=`${K.fa}px ${F}`; const a=v.n+' ', aw=g.measureText(a).width; g.font=`700 ${K.fv}px ${F}`; const bb=v.v+v.u, bw=g.measureText(bb).width, w=aw+bw+(big?26:19);
+    if(x+w>W-8) break; rr(x,K.py,w,K.ph,pr); g.fillStyle='#14303f'; g.fill(); g.strokeStyle='#1f4153'; g.stroke();
+    g.beginPath(); g.arc(x+(big?11:8),cy,big?3.5:2.6,0,Math.PI*2); g.fillStyle=COL[v.st]||'#8aa7b6'; g.fill();
+    const tx=x+(big?19:14); g.fillStyle='#8aa7b6'; g.font=`${K.fa}px ${F}`; g.fillText(a,tx,ty); g.fillStyle='#e6f1f6'; g.font=`700 ${K.fv}px ${F}`; g.fillText(bb,tx+aw,ty); x+=w+(big?6:4) }
+  if(!D.vals.length){ g.fillStyle='#8aa7b6'; g.font=`italic ${K.fa+1}px ${F}`; g.fillText(L('Nessun test ancora registrato','No tests logged yet'),x0,ty) }
   return c }
 function bdgBB(){ const D=bdgData(), sub=s=>s.replace('NO₃','NO3').replace('PO₄','PO4').replace('NO₂','NO2').replace('NH₄','NH4');
   const vals=D.vals.map(v=>`${sub(v.n)} [b]${v.v}${v.u}[/b]`).join(' · ');
@@ -951,19 +955,21 @@ function vBadge(){
     <div style="margin:12px 0;overflow-x:auto"><img id="bdgImg" alt="badge" style="width:100%;max-width:600px;display:block;border-radius:12px"></div>
     <div class="small mut" style="margin-bottom:8px">${L('Il nome è quello della vasca (lo cambi in Impostazioni); per i litri lordi compila "Volume lordo" in Impostazioni, altrimenti compaiono i litri netti.','The name is the tank name (change it in Settings); for gross litres fill in "Gross volume" in Settings, otherwise net litres are shown.')}</div>
     <div class="small mut" style="margin-bottom:6px">${L('Valori da mostrare (nell\'immagine ce ne stanno 5-6; il testo per la firma li mostra tutti)','Values to show (the image fits 5-6; the signature text shows them all)')}</div>
-    <div class="chips" data-noi18n>${BDG_ALL.map(p=>`<button class="chip ${sel.includes(p)?'on':''}" data-bdg="${p}">${P[p].n}</button>`).join('')}<button class="chip ${bdgShowAge?'on':''}" id="bdgAge">${L('Età della vasca','Tank age')}</button></div></div>
+    <div class="chips" data-noi18n>${BDG_ALL.map(p=>`<button class="chip ${sel.includes(p)?'on':''}" data-bdg="${p}">${P[p].n}</button>`).join('')}<button class="chip ${bdgShowAge?'on':''}" id="bdgAge">${L('Età della vasca','Tank age')}</button></div>
+    <div class="small mut" style="margin:10px 0 6px">${L('Dimensione','Size')}</div><div class="chips" data-noi18n><button class="chip ${bdgBig()?'':'on'}" data-bsz="small">${L('Compatto (468×64)','Compact (468×64)')}</button><button class="chip ${bdgBig()?'on':''}" data-bsz="big">${L('Grande (600×110)','Large (600×110)')}</button></div></div>
   <div class="card"><h2>${L('1 · Testo per la firma (consigliato)','1 · Signature text (recommended)')}</h2>
     <div class="small">${L('Va bene per Danireef e per tutti i forum con BBCode: copialo e incollalo in <b>Pannello di controllo → Profilo → Modifica firma</b>. Non serve caricare immagini.','Works on any forum with BBCode: copy it and paste it into your profile signature settings. No image upload needed.')}</div>
     <textarea id="bdgBB" spellcheck="false" style="margin-top:8px;min-height:90px;font:12px/1.45 ui-monospace,Menlo,monospace" data-noi18n>${esc(bdgBB())}</textarea>
     <button class="btn" id="bdgCopy" style="width:100%;margin-top:8px">📋 ${L('Copia il testo','Copy the text')}</button></div>
   <div class="card"><h2>${L('2 · Immagine','2 · Image')}</h2>
-    <div class="small">${L('L\'immagine qui sopra (600×110). Per metterla nella firma va prima caricata su un sito di immagini (es. Imgur o Postimages); poi nella firma scrivi [img]indirizzo-immagine[/img]. Puoi anche usarla nei post o sui social.','The image above (600×110). To use it in a signature, first upload it to an image host (e.g. Imgur or Postimages), then write [img]image-address[/img] in your signature. You can also use it in posts or on social media.')}</div>
+    <div class="small">${L('L\'immagine qui sopra (600×110). Per metterla nella firma va prima caricata su un sito di immagini (es. Imgur o Postimages); poi nella firma scrivi [img]indirizzo-immagine[/img]. Puoi anche usarla nei post o sui social.','The image above. To use it in a signature, first upload it to an image host (e.g. Imgur or Postimages), then write [img]image-address[/img] in your signature. You can also use it in posts or on social media.')}</div>
     <button class="btn sec" id="bdgSave" style="width:100%;margin-top:8px">⬇ ${L('Salva / condividi l\'immagine','Save / share the image')}</button></div>`;
 }
 function bindBadge(){
   const im=document.getElementById('bdgImg'); if(!im) return;
   try{ im.src=drawBadge(2).toDataURL('image/png') }catch(e){}
   document.querySelectorAll('[data-bdg]').forEach(b=>b.onclick=()=>{ const p=b.dataset.bdg, s=bdgSel(); bdgVals=s.includes(p)?s.filter(x=>x!==p):BDG_ALL.filter(x=>s.includes(x)||x===p); lsSet('reeflog.badge',JSON.stringify(bdgVals)); render() });
+  document.querySelectorAll('[data-bsz]').forEach(b=>b.onclick=()=>{ lsSet('reeflog.badgeSize',b.dataset.bsz); render() });
   const ag=document.getElementById('bdgAge'); if(ag) ag.onclick=()=>{ bdgShowAge=!bdgShowAge; render() };
   const cp=document.getElementById('bdgCopy'), box=document.getElementById('bdgBB'); if(cp) cp.onclick=async()=>{ try{ await navigator.clipboard.writeText(box.value); toast(L('Copiato: incollalo nella firma del forum','Copied: paste it into your forum signature')) }catch(e){ box.focus(); box.select(); try{ document.execCommand('copy'); toast(L('Copiato','Copied')) }catch(e2){} } };
   const sv=document.getElementById('bdgSave'); if(sv) sv.onclick=()=>drawBadge().toBlob(async b=>{ if(!b) return; const r=await saveFile('reefnova-badge.png',b,'image/png'); if(r&&r!=='abort') toast(L('Immagine pronta','Image ready')) },'image/png');
@@ -1629,7 +1635,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.17.8';
+const APP_VERSION='1.17.9';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
