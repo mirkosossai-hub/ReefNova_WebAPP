@@ -917,6 +917,9 @@ function bdgData(){ const vals=[]; let last=0;
   for(const p of bdgSel()){ const l=lastVal(p); if(!l) continue; last=Math.max(last,l.ts); vals.push({p,n:p==='no3'?'NO₃':p==='po4'?'PO₄':p==='no2'?'NO₂':p==='nh4'?'NH₄':p==='den'?L('Dens.','SG'):p==='temp'?'T':p==='ca'?'Ca':p==='mg'?'Mg':P[p].n,v:fmt(l.v,P[p].d),u:p==='temp'?'°C':'',st:status(p,l.v)}) }
   return {name:tankName(),vol:vol(),gross:num(S.settings.volGross)||null,age:bdgShowAge?bdgAge():'',mode:bdgMode(),vals,last} }
 function bdgBig(){ return lsGet('reeflog.badgeSize')==='big' }
+function bdgPad(){ return lsGet('reeflog.badgeSize')==='pad' }
+// per i forum che allargano l'immagine della firma a tutta larghezza: badge compatto + margine trasparente a destra
+function drawBadgeOut(sc=1){ if(!bdgPad()) return drawBadge(sc); const b=drawBadge(sc,false), c=document.createElement('canvas'); c.width=b.width*2; c.height=b.height; c.getContext('2d').drawImage(b,0,0); return c }
 function drawBadge(sc=1,big=bdgBig()){
   // due formati: compatto 468×64 (classico da firma) e grande 600×110
   const K=big?{W:600,H:110,r:12,lc:[52,55],lr:34,x0:100,f1:19,y1:32,f2:13,y2:52,fb:14,yb:24,py:68,ph:26,fa:12,fv:13,tw:370}
@@ -956,7 +959,8 @@ function vBadge(){
     <div class="small mut" style="margin-bottom:8px">${L('Il nome è quello della vasca (lo cambi in Impostazioni); per i litri lordi compila "Volume lordo" in Impostazioni, altrimenti compaiono i litri netti.','The name is the tank name (change it in Settings); for gross litres fill in "Gross volume" in Settings, otherwise net litres are shown.')}</div>
     <div class="small mut" style="margin-bottom:6px">${L('Valori da mostrare (nell\'immagine ce ne stanno 5-6; il testo per la firma li mostra tutti)','Values to show (the image fits 5-6; the signature text shows them all)')}</div>
     <div class="chips" data-noi18n>${BDG_ALL.map(p=>`<button class="chip ${sel.includes(p)?'on':''}" data-bdg="${p}">${P[p].n}</button>`).join('')}<button class="chip ${bdgShowAge?'on':''}" id="bdgAge">${L('Età della vasca','Tank age')}</button></div>
-    <div class="small mut" style="margin:10px 0 6px">${L('Dimensione','Size')}</div><div class="chips" data-noi18n><button class="chip ${bdgBig()?'':'on'}" data-bsz="small">${L('Compatto (468×64)','Compact (468×64)')}</button><button class="chip ${bdgBig()?'on':''}" data-bsz="big">${L('Grande (600×110)','Large (600×110)')}</button></div></div>
+    <div class="small mut" style="margin:10px 0 6px">${L('Dimensione','Size')}</div><div class="chips" data-noi18n><button class="chip ${!bdgBig()&&!bdgPad()?'on':''}" data-bsz="small">${L('Compatto (468×64)','Compact (468×64)')}</button><button class="chip ${bdgPad()?'on':''}" data-bsz="pad">${L('Compatto con margine','Compact with margin')}</button><button class="chip ${bdgBig()?'on':''}" data-bsz="big">${L('Grande (600×110)','Large (600×110)')}</button></div>
+    <div class="small mut" style="margin-top:6px">${L('Se il forum allarga l\'immagine della firma a tutta pagina (succede su Danireef), scegli <b>Compatto con margine</b>: l\'immagine ha una parte trasparente a destra e il badge resta piccolo.','If the forum stretches the signature image to full width (as on Danireef), choose <b>Compact with margin</b>: the image has a transparent part on the right and the badge stays small.')}</div></div>
   <div class="card"><h2>${L('1 · Testo per la firma (consigliato)','1 · Signature text (recommended)')}</h2>
     <div class="small">${L('Va bene per Danireef e per tutti i forum con BBCode: copialo e incollalo in <b>Pannello di controllo → Profilo → Modifica firma</b>. Non serve caricare immagini.','Works on any forum with BBCode: copy it and paste it into your profile signature settings. No image upload needed.')}</div>
     <textarea id="bdgBB" spellcheck="false" style="margin-top:8px;min-height:90px;font:12px/1.45 ui-monospace,Menlo,monospace" data-noi18n>${esc(bdgBB())}</textarea>
@@ -972,7 +976,7 @@ function bindBadge(){
   document.querySelectorAll('[data-bsz]').forEach(b=>b.onclick=()=>{ lsSet('reeflog.badgeSize',b.dataset.bsz); render() });
   const ag=document.getElementById('bdgAge'); if(ag) ag.onclick=()=>{ bdgShowAge=!bdgShowAge; render() };
   const cp=document.getElementById('bdgCopy'), box=document.getElementById('bdgBB'); if(cp) cp.onclick=async()=>{ try{ await navigator.clipboard.writeText(box.value); toast(L('Copiato: incollalo nella firma del forum','Copied: paste it into your forum signature')) }catch(e){ box.focus(); box.select(); try{ document.execCommand('copy'); toast(L('Copiato','Copied')) }catch(e2){} } };
-  const sv=document.getElementById('bdgSave'); if(sv) sv.onclick=()=>drawBadge().toBlob(async b=>{ if(!b) return; const r=await saveFile('reefnova-badge.png',b,'image/png'); if(r&&r!=='abort') toast(L('Immagine pronta','Image ready')) },'image/png');
+  const sv=document.getElementById('bdgSave'); if(sv) sv.onclick=()=>drawBadgeOut().toBlob(async b=>{ if(!b) return; const r=await saveFile('reefnova-badge.png',b,'image/png'); if(r&&r!=='abort') toast(L('Immagine pronta','Image ready')) },'image/png');
 }
 /* ---------- Importa test da CSV ---------- */
 let CI=null; // {raw, sep, head, rows, map:[], unit:[], step}
@@ -1635,7 +1639,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.17.9';
+const APP_VERSION='1.18.0';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
