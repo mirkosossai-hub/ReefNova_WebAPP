@@ -1642,7 +1642,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.18.4';
+const APP_VERSION='1.18.5';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -1675,7 +1675,7 @@ function aiSave(){ // salva la conversazione senza le immagini (pesanti) e senza
 
 function aiSystem(){
   return `Sei l'assistente di ReefNova, un'app italiana per la gestione di acquari marini (reef).${userName()?` L'utente si chiama ${userName()}: puoi chiamarlo per nome, senza esagerare.`:''} ${LANG==='en'?'Rispondi sempre in INGLESE (English)':'Rispondi sempre in italiano'}, in modo chiaro e conciso, adatto allo schermo di un telefono: frasi brevi, elenchi quando servono, niente tabelle larghe.
-Hai accesso ai dati reali della vasca dell'utente tramite gli strumenti: usali per basare le risposte sui suoi numeri invece che su considerazioni generiche. Prima di dire che un dato manca (animali, test, scadenze, diario, dosi), chiama lo strumento corrispondente: non affermare che non esiste senza averlo controllato. Gli animali vivi sono anche nel riepilogo qui sotto. Non inventare valori: se un dato manca, dillo e suggerisci quale test fare.
+Hai accesso ai dati reali della vasca dell'utente tramite gli strumenti: usali per basare le risposte sui suoi numeri invece che su considerazioni generiche. Prima di dire che un dato manca (animali, test, scadenze, diario, dosi), chiama lo strumento corrispondente: non affermare che non esiste senza averlo controllato. Gli animali vivi sono anche nel riepilogo qui sotto. I pasti non compaiono nel diario: per l'alimentazione usa lo strumento get_feeds. Non inventare valori: se un dato manca, dillo e suggerisci quale test fare.
 Come calcola l'app: il consumo giornaliero tra due test consecutivi = (valore iniziale + quanto dosato + effetto dei cambi d'acqua − valore finale) / giorni. Con l'All In One un solo prodotto apporta Ca, KH e Mg in proporzioni fisse. Con il reattore di calcio l'apporto = portata × (valore effluente − valore in vasca).
 Prudenza: suggerisci correzioni graduali (KH non oltre circa 1 dKH al giorno, calcio e magnesio a step), segnala quando un valore sembra un errore di misura, e per problemi seri (morie, valori estremi) consiglia di verificare con un secondo test o un negoziante esperto.
 Azioni: puoi proporre di aggiungere una nota, una scadenza, un test letto da una foto o di modificare la dose usando gli strumenti dedicati. L'utente vedrà una richiesta di conferma: proponi un'azione solo quando è utile o richiesta, e spiega prima il perché.
@@ -1709,6 +1709,7 @@ function aiOverview(){
   const wc=S.events.filter(e=>e.type==='wc').sort(byTs).pop(); if(wc) o.push(`Ultimo cambio d'acqua: ${new Date(wc.ts).toLocaleDateString(LOC)}, ${wc.liters} L.`);
   const al=lvAlive(); if(al.length) o.push(`Animali in vasca: ${al.map(x=>`${x.name}${(num(x.qty)||1)>1?' ×'+x.qty:''} (${(LV_CAT[x.cat||'other']||LV_CAT.other)[1]})`).join(', ')}.`);
   const lt=lastEv('tds'); if(lt) o.push(`Osmosi: ultimo TDS ${lt.tds} ppm.`);
+  { const D=S.events.filter(e=>e.ts>Date.now()-14*DAY).sort(byTs).slice(-25); if(D.length) o.push('Diario ultimi 14 giorni:\n'+D.map(e=>`- ${dIt(e.ts)} [${e.type}] ${e.note||e.task||''}`).join('\n')); }
   return o.join('\n');
 }
 const AI_TOOLS=[
@@ -1716,6 +1717,7 @@ const AI_TOOLS=[
  {name:'get_consumption',description:'Bilancio tra test consecutivi per calcio, KH o magnesio: valori, quanto dosato, effetto cambi d\'acqua e consumo giornaliero calcolato.',input_schema:{type:'object',properties:{param:{type:'string',enum:['ca','kh','mg']}},required:['param']}},
  {name:'get_dosing_history',description:'Storico delle variazioni di dose o regolazioni del reattore.',input_schema:{type:'object',properties:{days:{type:'integer'}}}},
  {name:'get_events',description:'Voci del diario: cambi d\'acqua (wc), dosi manuali (dose), manutenzioni (maint), inserimenti (live), note (note), letture TDS e osmosi.',input_schema:{type:'object',properties:{days:{type:'integer'},type:{type:'string'}}}},
+ {name:'get_feeds',description:'Pasti somministrati agli animali, con cibo, quantità e data. I pasti non sono nel diario.',input_schema:{type:'object',properties:{days:{type:'integer'}}}},
  {name:'get_tasks',description:'Scadenze di manutenzione ricorrenti con prossima data.',input_schema:{type:'object',properties:{}}},
  {name:'get_livestock',description:'Animali e coralli registrati con categoria, data di inserimento, stato.',input_schema:{type:'object',properties:{include_lost:{type:'boolean'}}}},
  {name:'add_note',description:'Propone di aggiungere una nota al diario. Richiede conferma dell\'utente.',input_schema:{type:'object',properties:{text:{type:'string'}},required:['text']}},
@@ -1731,6 +1733,7 @@ function aiRead(name,inp){
   if(name==='get_consumption'){ const I=intervals(inp.param); return I.length?I.slice(-10).map(x=>({da:dIt(x.t1),a:dIt(x.t2),giorni:r2(x.days,1),inizio:x.c1,fine:x.c2,dosato_effetto:r2(x.added,3),cambi_acqua_effetto:r2(x.wc,3),consumo_giornaliero:r2(x.cons,3)})).concat([{affidabilita:(r=>r?({ok:'affidabile',mid:'indicativo',low:'poco affidabile'})[r.lv]+' – '+r.why:'n.d.')(consRel(inp.param))}]):'Servono almeno due test.' }
   if(name==='get_dosing_history') return S.doses.filter(d=>d.ts>=since(inp.days||180)).sort(byTs).map(d=>({dal:dIt(d.ts),...d,id:undefined,ts:undefined}));
   if(name==='get_events') return S.events.filter(e=>e.ts>=since(inp.days)&&(!inp.type||e.type===inp.type)).sort(byTs).map(e=>({data:dIt(e.ts),...e,id:undefined,ts:undefined}));
+  if(name==='get_feeds') return (S.feeds||[]).filter(f=>f.ts>=since(inp.days)).sort(byTs).map(f=>({data:dIt(f.ts),cibo:f.food,quantita:num(f.qty)||null}));
   if(name==='get_tasks') return S.tasks.map(t=>({nome:t.name,ricorrenza:cadence(t),ultima:t.lastDone?dIt(t.lastDone):null,prossima:new Date(nextDue(t)).toLocaleDateString(LOC)}));
   if(name==='get_livestock') return S.livestock.filter(x=>inp.include_lost||(x.status||'alive')==='alive').map(x=>({nome:x.name,specie:x.species||null,categoria:(LV_CAT[x.cat||'other']||LV_CAT.other)[1],quantita:x.qty||1,inserito:new Date(x.ts).toLocaleDateString(LOC),stato:LV_ST[x.status||'alive'],note:x.note||null}));
   return 'Strumento sconosciuto.';
@@ -1840,7 +1843,7 @@ function openVote(i){ const el=document.getElementById('sheet');
   document.getElementById('vtSend').onclick=()=>{ const m=aiVoteMail(i,inp.value); closeSheet(); location.href=`mailto:${FB_MAIL}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`; toast(L('Grazie! Si apre la posta: premi Invia','Thanks! Your mail app opens: tap Send')) };
   document.getElementById('vtCopy').onclick=async()=>{ const m=aiVoteMail(i,inp.value), t=`${L('A','To')}: ${FB_MAIL}\n${L('Oggetto','Subject')}: ${m.subject}\n\n${m.body}`; try{ await navigator.clipboard.writeText(t); toast(L('Copiato: incollalo in una mail','Copied: paste it into an email')) }catch(e){ toast(FB_MAIL) } };
 }
-const TOOL_LABEL={get_tests:'test',get_consumption:'consumi',get_dosing_history:'storico dosi',get_events:'diario',get_tasks:'scadenze',get_livestock:'animali'};
+const TOOL_LABEL={get_feeds:'pasti',get_tests:'test',get_consumption:'consumi',get_dosing_history:'storico dosi',get_events:'diario',get_tasks:'scadenze',get_livestock:'animali'};
 function vAI(){
   if(!isPro()) return `<div class="card" style="border-color:var(--acc)"><h2>✨ Assistente AI · Pro</h2>
     <p class="small">Un assistente che conosce la tua vasca: legge test, consumi, dosi, manutenzioni e animali, e risponde sui tuoi numeri.</p>
