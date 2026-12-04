@@ -1642,7 +1642,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.18.3';
+const APP_VERSION='1.18.4';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -1675,7 +1675,7 @@ function aiSave(){ // salva la conversazione senza le immagini (pesanti) e senza
 
 function aiSystem(){
   return `Sei l'assistente di ReefNova, un'app italiana per la gestione di acquari marini (reef).${userName()?` L'utente si chiama ${userName()}: puoi chiamarlo per nome, senza esagerare.`:''} ${LANG==='en'?'Rispondi sempre in INGLESE (English)':'Rispondi sempre in italiano'}, in modo chiaro e conciso, adatto allo schermo di un telefono: frasi brevi, elenchi quando servono, niente tabelle larghe.
-Hai accesso ai dati reali della vasca dell'utente tramite gli strumenti: usali per basare le risposte sui suoi numeri invece che su considerazioni generiche. Non inventare valori: se un dato manca, dillo e suggerisci quale test fare.
+Hai accesso ai dati reali della vasca dell'utente tramite gli strumenti: usali per basare le risposte sui suoi numeri invece che su considerazioni generiche. Prima di dire che un dato manca (animali, test, scadenze, diario, dosi), chiama lo strumento corrispondente: non affermare che non esiste senza averlo controllato. Gli animali vivi sono anche nel riepilogo qui sotto. Non inventare valori: se un dato manca, dillo e suggerisci quale test fare.
 Come calcola l'app: il consumo giornaliero tra due test consecutivi = (valore iniziale + quanto dosato + effetto dei cambi d'acqua − valore finale) / giorni. Con l'All In One un solo prodotto apporta Ca, KH e Mg in proporzioni fisse. Con il reattore di calcio l'apporto = portata × (valore effluente − valore in vasca).
 Prudenza: suggerisci correzioni graduali (KH non oltre circa 1 dKH al giorno, calcio e magnesio a step), segnala quando un valore sembra un errore di misura, e per problemi seri (morie, valori estremi) consiglia di verificare con un secondo test o un negoziante esperto.
 Azioni: puoi proporre di aggiungere una nota, una scadenza, un test letto da una foto o di modificare la dose usando gli strumenti dedicati. L'utente vedrà una richiesta di conferma: proponi un'azione solo quando è utile o richiesta, e spiega prima il perché.
