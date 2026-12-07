@@ -1360,6 +1360,9 @@ async function genRoutines(){
     if(from>=now) continue;
     const d0=new Date(from); d0.setHours(0,0,0,0);
     for(let d=d0; d.getTime()<=now; d.setDate(d.getDate()+1)){
+      const a0=new Date(r.anchor||r.start||now); a0.setHours(0,0,0,0);
+      const every=Math.max(1,parseInt(r.every)||1), idx=Math.round((d.getTime()-a0.getTime())/DAY);
+      if((((idx%every)+every)%every)!==0) continue;
       for(const t of (r.times||[])){
         const ts=rtSlotTs(d.getTime(),t);
         if(ts<=from||ts>now||ts<(r.start||0)) continue;
@@ -1396,11 +1399,11 @@ function vFeed(){
     <div class="small mut" style="margin-top:8px">Per un promemoria (es. coralli il martedì e il venerdì) crea una voce in <a href="#manut">Manutenzioni</a>. Per far scendere le scorte del cibo, in Scorte scegli «Si consuma con: Alimentazione».</div></div>`;
   let rh=`<div class="card"><h2>Routine</h2><div class="small mut">Una routine conta come se la facessi tu: crea i pasti agli orari scelti e finisce nelle scorte. Per saltare un singolo pasto, cancellalo in «Ultimi pasti».</div>`;
   if(!routines().length) rh+=`<div class="small mut" style="margin-top:6px">Nessuna routine. Esempio: artemia tre volte al giorno.</div>`;
-  else rh+=`<div class="list">${routines().map(r=>`<div class="it"><div class="body"><b>${(FEED_WHO[r.who]||FEED_WHO.fish)[0]} ${esc(r.food)}${num(r.qty)?` · ${fmt(num(r.qty),1)} ${esc(r.unit||'')}`:''}</b><div class="small mut">${r.times.length}× al giorno · ${r.times.join(', ')}</div></div><div class="acts"><button class="btn sm sec" data-rtedit="${r.id}">✎</button><button class="btn sm sec" data-rtdel="${r.id}">🗑</button></div></div>`).join('')}</div>`;
+  else rh+=`<div class="list">${routines().map(r=>`<div class="it"><div class="body"><b>${(FEED_WHO[r.who]||FEED_WHO.fish)[0]} ${esc(r.food)}${num(r.qty)?` · ${fmt(num(r.qty),1)} ${esc(r.unit||'')}`:''}</b><div class="small mut">${(parseInt(r.every)||1)>1?'ogni '+r.every+' giorni':'ogni giorno'} · ${r.times.length}× · ${r.times.join(', ')}</div></div><div class="acts"><button class="btn sm sec" data-rtedit="${r.id}">✎</button><button class="btn sm sec" data-rtdel="${r.id}">🗑</button></div></div>`).join('')}</div>`;
   rh+=`<button class="btn sec" id="rtAdd" style="width:100%;margin-top:10px">+ Nuova routine</button>`;
   if(routineEdit){ const x=routineEdit, nn=(x.times||[]).length||3;
     rh+=`<form id="fRt" style="margin-top:10px"><div class="f"><label>Cibo</label><input name="food" list="feFoods" placeholder="es. Artemia congelata" value="${esc(x.food||'')}"></div>
-      <div class="row" style="margin-top:8px"><div class="f"><label>A chi</label><select name="who">${Object.entries(FEED_WHO).map(([k,v])=>`<option value="${k}" ${(x.who||'fish')===k?'selected':''}>${v[0]} ${v[1]}</option>`).join('')}</select></div><div class="f"><label>Quantità (facolt.)</label><input name="qty" inputmode="decimal" value="${num(x.qty)!=null?String(x.qty).replace('.',','):''}"></div><div class="f"><label>Unità</label><select name="unit">${FEED_U.map(u=>`<option ${(x.unit||'g')===u?'selected':''}>${u}</option>`).join('')}</select></div></div>
+      <div class="row" style="margin-top:8px"><div class="f"><label>Frequenza</label><select name="every">${[1,2,3,4,5,6,7].map(k=>`<option value="${k}" ${(parseInt(x.every)||1)===k?'selected':''}>${k===1?'Ogni giorno':'Ogni '+k+' giorni'}</option>`).join('')}</select></div><div class="f"><label>A chi</label><select name="who">${Object.entries(FEED_WHO).map(([k,v])=>`<option value="${k}" ${(x.who||'fish')===k?'selected':''}>${v[0]} ${v[1]}</option>`).join('')}</select></div><div class="f"><label>Quantità (facolt.)</label><input name="qty" inputmode="decimal" value="${num(x.qty)!=null?String(x.qty).replace('.',','):''}"></div><div class="f"><label>Unità</label><select name="unit">${FEED_U.map(u=>`<option ${(x.unit||'g')===u?'selected':''}>${u}</option>`).join('')}</select></div></div>
       <div class="row" style="margin-top:8px"><div class="f"><label>Pasti al giorno</label><select name="n">${[1,2,3,4,5,6].map(k=>`<option ${k===nn?'selected':''}>${k}</option>`).join('')}</select></div><div class="f"><label>Primo pasto</label><input type="time" name="t1" value="${(x.times||[])[0]||'08:00'}"></div><div class="f"><label>Ultimo pasto</label><input type="time" name="t2" value="${(x.times||[]).slice(-1)[0]||'20:00'}"></div></div>
       <div class="small mut" style="margin-top:6px">I pasti intermedi vengono distribuiti in modo uniforme. Le modifiche valgono dai pasti successivi: quelli già passati non cambiano.</div>
       <div class="row" style="margin-top:10px"><button class="btn" type="submit">Salva routine</button><button class="btn sec" type="button" id="rtCancel">Annulla</button></div></form>`; }
@@ -1426,7 +1429,9 @@ function bindFeed(){
   const rf=document.getElementById('fRt'); if(rf) rf.onsubmit=async e=>{ e.preventDefault(); const o=formVals(rf); const food=(o.food||'').trim(); if(!food){ toast('Indica il cibo'); return }
     const n=Math.max(1,Math.min(6,parseInt(o.n)||1)), times=rtTimes(o.t1||'08:00',o.t2||'20:00',n), now=Date.now();
     const base=routineEdit&&routineEdit.id?routineEdit:{id:uid(),start:now,genTo:now,skips:[]};
-    const r=Object.assign(clone(base),{food,who:o.who||'fish',qty:num(o.qty),unit:o.unit||'',times});
+    const every=Math.max(1,Math.min(7,parseInt(o.every)||1));
+    const changedEvery=every!==(parseInt(base.every)||1);
+    const r=Object.assign(clone(base),{food,who:o.who||'fish',qty:num(o.qty),unit:o.unit||'',times,every,anchor:(!base.anchor||changedEvery)?now:base.anchor});
     S.settings.routines=[...routines().filter(x=>x.id!==r.id),r]; await saveSettings(); routineEdit=null;
     await genRoutines(); toast('Routine salvata'); render() };
   const f=document.getElementById('fFe'); if(f) f.onsubmit=async e=>{ e.preventDefault(); const o=formVals(f); const food=(o.food||'').trim(); if(!food){ toast('Indica il cibo'); return }
@@ -1694,7 +1699,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.19.2';
+const APP_VERSION='1.19.3';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
