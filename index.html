@@ -1351,6 +1351,7 @@ let routineEdit=null;
 const RT_MAX_BACK=90*DAY;
 function routines(){ return (S.settings.routines||[]).filter(r=>r&&r.id) }
 function rtTimes(first,last,n){ const [h1,m1]=first.split(':').map(Number), [h2,m2]=last.split(':').map(Number); const a=h1*60+m1, b=h2*60+m2; if(n<=1) return [first]; const out=[]; for(let i=0;i<n;i++){ const mins=Math.round(a+(b-a)*i/(n-1)); out.push(String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0')) } return out }
+function rtYmd(t){ const d=new Date(t); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0') }
 function rtSlotTs(day,hhmm){ const [h,m]=hhmm.split(':').map(Number); const d=new Date(day); d.setHours(h||0,m||0,0,0); return d.getTime() }
 async function rtSkip(rid,feedId){ const r=(S.settings.routines||[]).find(x=>x.id===rid); if(r){ r.skips=[...(r.skips||[]),feedId].slice(-1000); await saveSettings() } }
 async function genRoutines(){
@@ -1403,7 +1404,7 @@ function vFeed(){
   rh+=`<button class="btn sec" id="rtAdd" style="width:100%;margin-top:10px">+ Nuova routine</button>`;
   if(routineEdit){ const x=routineEdit, nn=(x.times||[]).length||3;
     rh+=`<form id="fRt" style="margin-top:10px"><div class="f"><label>Cibo</label><input name="food" list="feFoods" placeholder="es. Artemia congelata" value="${esc(x.food||'')}"></div>
-      <div class="row" style="margin-top:8px"><div class="f"><label>Frequenza</label><select name="every">${[1,2,3,4,5,6,7].map(k=>`<option value="${k}" ${(parseInt(x.every)||1)===k?'selected':''}>${k===1?'Ogni giorno':'Ogni '+k+' giorni'}</option>`).join('')}</select></div><div class="f"><label>A chi</label><select name="who">${Object.entries(FEED_WHO).map(([k,v])=>`<option value="${k}" ${(x.who||'fish')===k?'selected':''}>${v[0]} ${v[1]}</option>`).join('')}</select></div><div class="f"><label>Quantità (facolt.)</label><input name="qty" inputmode="decimal" value="${num(x.qty)!=null?String(x.qty).replace('.',','):''}"></div><div class="f"><label>Unità</label><select name="unit">${FEED_U.map(u=>`<option ${(x.unit||'g')===u?'selected':''}>${u}</option>`).join('')}</select></div></div>
+      <div class="row" style="margin-top:8px"><div class="f"><label>Inizia il</label><input type="date" name="from" value="${rtYmd(x.start||Date.now())}"></div><div class="f"><label>Frequenza</label><select name="every">${[1,2,3,4,5,6,7].map(k=>`<option value="${k}" ${(parseInt(x.every)||1)===k?'selected':''}>${k===1?'Ogni giorno':'Ogni '+k+' giorni'}</option>`).join('')}</select></div><div class="f"><label>A chi</label><select name="who">${Object.entries(FEED_WHO).map(([k,v])=>`<option value="${k}" ${(x.who||'fish')===k?'selected':''}>${v[0]} ${v[1]}</option>`).join('')}</select></div><div class="f"><label>Quantità (facolt.)</label><input name="qty" inputmode="decimal" value="${num(x.qty)!=null?String(x.qty).replace('.',','):''}"></div><div class="f"><label>Unità</label><select name="unit">${FEED_U.map(u=>`<option ${(x.unit||'g')===u?'selected':''}>${u}</option>`).join('')}</select></div></div>
       <div class="row" style="margin-top:8px"><div class="f"><label>Pasti al giorno</label><select name="n">${[1,2,3,4,5,6].map(k=>`<option ${k===nn?'selected':''}>${k}</option>`).join('')}</select></div><div class="f"><label>Primo pasto</label><input type="time" name="t1" value="${(x.times||[])[0]||'08:00'}"></div><div class="f"><label>Ultimo pasto</label><input type="time" name="t2" value="${(x.times||[]).slice(-1)[0]||'20:00'}"></div></div>
       <div class="small mut" style="margin-top:6px">I pasti intermedi vengono distribuiti in modo uniforme. Le modifiche valgono dai pasti successivi: quelli già passati non cambiano.</div>
       <div class="row" style="margin-top:10px"><button class="btn" type="submit">Salva routine</button><button class="btn sec" type="button" id="rtCancel">Annulla</button></div></form>`; }
@@ -1431,7 +1432,12 @@ function bindFeed(){
     const base=routineEdit&&routineEdit.id?routineEdit:{id:uid(),start:now,genTo:now,skips:[]};
     const every=Math.max(1,Math.min(7,parseInt(o.every)||1));
     const changedEvery=every!==(parseInt(base.every)||1);
-    const r=Object.assign(clone(base),{food,who:o.who||'fish',qty:num(o.qty),unit:o.unit||'',times,every,anchor:(!base.anchor||changedEvery)?now:base.anchor});
+    let startTs=new Date((o.from||rtYmd(now))+'T00:00').getTime(); if(isNaN(startTs)) startTs=base.start||now;
+    startTs=Math.max(startTs,day0(now));                       // mai una data passata: niente pasti creati per errore
+    const startMoved=!base.start||startTs!==base.start;
+    const anchor=(!base.anchor||startMoved)?startTs:(changedEvery?now:base.anchor);
+    const genTo=startMoved?Math.max(startTs,now):base.genTo;
+    const r=Object.assign(clone(base),{food,who:o.who||'fish',qty:num(o.qty),unit:o.unit||'',times,every,start:startTs,anchor,genTo:genTo||now});
     S.settings.routines=[...routines().filter(x=>x.id!==r.id),r]; await saveSettings(); routineEdit=null;
     await genRoutines(); toast('Routine salvata'); render() };
   const f=document.getElementById('fFe'); if(f) f.onsubmit=async e=>{ e.preventDefault(); const o=formVals(f); const food=(o.food||'').trim(); if(!food){ toast('Indica il cibo'); return }
@@ -1699,7 +1705,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.19.5';
+const APP_VERSION='1.19.6';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
