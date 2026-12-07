@@ -1699,7 +1699,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.19.3';
+const APP_VERSION='1.19.5';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2515,9 +2515,16 @@ function render(){
 function userName(){ return (lsGet('reeflog.username')||'').trim() }
 function setUserName(n){ lsSet('reeflog.username',(n||'').trim().slice(0,30)) }
 function greetWord(){ const h=new Date().getHours(); return h<5?'Buonanotte':h<13?'Buongiorno':h<18?'Buon pomeriggio':'Buonasera' }
+// Routine a frequenza (ogni 2+ giorni) che cadono oggi: il promemoria vale per tutta la giornata
+function routineDueToday(){ const now=Date.now(), t0=day0(now);
+  const done=S.settings.rtDone||{};
+  return routines().filter(r=>(parseInt(r.every)||1)>1&&(r.times||[]).length&&done[r.id]!==t0).filter(r=>{ const a0=new Date(r.anchor||r.start||now); a0.setHours(0,0,0,0); const e=Math.max(1,parseInt(r.every)||1); const idx=Math.round((t0-a0.getTime())/DAY); return idx>=0&&idx%e===0 }) }
+// "Ho già fatto": nasconde il promemoria di una sola routine per oggi; la routine resta invariata
+async function rtDismiss(id){ S.settings.rtDone=Object.assign({},S.settings.rtDone||{},{[id]:day0(Date.now())}); await saveSettings(); render() }
 function greetStatus(){
   const now=Date.now(), end=new Date(); end.setHours(23,59,59,999);
   const out=[];
+  for(const r of routineDueToday()) out.push(`<span style="color:var(--acc)">Ricordati ${esc(r.food)} <button type="button" onclick="rtDismiss('${r.id}')" style="margin-left:4px;padding:1px 8px;font-size:12px;border-radius:8px;border:1px solid var(--acc);background:transparent;color:var(--acc)">ho già fatto</button></span>`);
   const due=S.tasks.map(t=>nextDue(t)).filter(d=>d<=end.getTime()), late=due.filter(d=>d<day0(now)).length;
   if(late) out.push(`<span style="color:var(--bad)">${late} ${late===1?'cosa in ritardo':'cose in ritardo'}</span>`);
   else if(due.length) out.push(`<span style="color:var(--warn)">${due.length} ${due.length===1?'cosa da fare oggi':'cose da fare oggi'}</span>`);
