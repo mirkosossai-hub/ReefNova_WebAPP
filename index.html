@@ -1728,7 +1728,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.21.0';
+const APP_VERSION='1.21.1';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2077,6 +2077,7 @@ function bindPro(){
   const ro=document.getElementById('repOn'); if(ro) ro.onchange=()=>{ lsSet('reeflog.aicfg',JSON.stringify(Object.assign(aiCfg(),{report:ro.checked}))); toast(ro.checked?'Report settimanale attivato':'Report settimanale disattivato'); render(); scheduleNotif(); if(ro.checked) checkReport() };
   const rd=document.getElementById('repDay'); if(rd) rd.onchange=()=>{ lsSet('reeflog.aicfg',JSON.stringify(Object.assign(aiCfg(),{reportDay:+rd.value}))); render(); scheduleNotif() };
   const tp=document.getElementById('testPhotoBtn'); if(tp) tp.onclick=()=>document.getElementById('testPhotoIn').click();
+  const gcb=document.getElementById('gtCancelB'); if(gcb) gcb.onclick=()=>{ if(gcb.dataset.c!=='1'){ gcb.dataset.c='1'; gcb.textContent=L('Sicuro?','Sure?'); gcb.classList.add('danger'); return } gtCancel() };
   const gb=document.getElementById('gtBtn'); if(gb) gb.onclick=()=>{ const f=document.getElementById('fTest'); if(f){ const o=formVals(f), v={}; for(const q of Object.keys(P)){ const n=num(o[q]); if(n!=null) v[q]=n } testPrefill={ts:fromInput(o.ts),v,note:(o.note||'').trim()} } gtStart() };
   const sp=document.getElementById('lvAiBtn'); if(sp) sp.onclick=async()=>{ let blob=lvPendingPhoto&&lvPendingPhoto.blob; if(!blob&&lvEdit&&lvEdit.photo){ const r=await getPhoto(lvEdit.photo); blob=r&&r.blob } if(!blob){ toast('Aggiungi prima una foto'); return }
     sp.disabled=true; sp.textContent='Riconosco…'; const keep=lvFormSnapshot();
@@ -2820,9 +2821,10 @@ async function gtShow(){ let g=document.getElementById('gt'); if(!g){ g=document
   g.classList.remove('hide'); document.body.style.overflow='hidden';
   try{ if(navigator.wakeLock&&!gtWake) gtWake=await navigator.wakeLock.request('screen') }catch(e){} gtRender() }
 function gtHide(){ const g=document.getElementById('gt'); if(g){ g.classList.add('hide'); g.innerHTML='' } document.body.style.overflow=''; try{ gtWake&&gtWake.release() }catch(e){} gtWake=null; render() }
+function gtCancel(){ if(GT&&GT.list) for(const x of GT.list) if(x.tEnd&&x.tEnd>Date.now()) gtNotif(x,false); GT=null; testKits=null; gtHide(); toast(L('Test guidato annullato','Guided test cancelled')) }
 function gtStart(){ if(!GT||!GT.list) GT={pick:true,list:[],cur:0}; gtShow() }
 function gtRender(){ const g=document.getElementById('gt'); if(!g||!GT) return; const now=Date.now();
-  let h=`<div class="top"><div style="flex:1"><b>🧪 ${L('Test guidato','Guided test')}</b></div><button class="btn sm sec" data-a="close">✕</button></div><div style="flex:1;overflow:auto;padding-bottom:16px">`;
+  let h=`<div class="top"><div style="flex:1"><b>🧪 ${L('Test guidato','Guided test')}</b></div>${GT.pick?'':`<button class="btn sm sec" data-a="cancel">${L('Annulla test','Cancel test')}</button>`}<button class="btn sm sec" data-a="close" title="${L('Chiudi (la sessione resta)','Close (session is kept)')}">✕</button></div><div style="flex:1;overflow:auto;padding-bottom:16px">`;
   if(GT.pick){
     const my=S.settings.myKits||{};
     h+=`<div class="card"><h2>${L('Cosa misuri oggi?','What are you testing today?')}</h2><div class="small mut" style="margin-bottom:8px">${L('Spunta i parametri e scegli il tuo kit: la scelta viene ricordata. Puoi sempre inserire i valori a mano nel Nuovo test.','Tick the parameters and choose your kit: your choice is remembered.')}</div>`;
@@ -2866,6 +2868,7 @@ function gtInfo(k){ return `<details style="margin-top:12px"><summary class="sma
 function gtBind(g){
   g.addEventListener('click',async e=>{ const b=e.target.closest('button'); if(!b||!GT) return; const t=GT.list[GT.cur]; const a=b.dataset.a;
     if(a==='close') return gtHide();
+    if(a==='cancel'){ if(b.dataset.c!=='1'){ b.dataset.c='1'; b.textContent=L('Sicuro? Tocca ancora','Sure? Tap again'); b.classList.add('danger'); return } gtCancel(); return }
     if(a==='go'){ const sel=[], my=S.settings.myKits||{}; let miss=false;
       g.querySelectorAll('[data-gp]').forEach(c=>{ if(c.checked){ const p=c.dataset.gp, id=g.querySelector(`[data-gk="${p}"]`).value; if(!id) miss=true; else { sel.push(p); my[p]=id } } });
       if(miss){ toast(L('Scegli il kit per ogni parametro spuntato','Choose a kit for each ticked parameter')); return } if(!sel.length){ toast(L('Spunta almeno un parametro','Tick at least one parameter')); return }
@@ -2901,7 +2904,7 @@ Rispondi SOLO con JSON: {"value": numero o null, "low": numero o null, "high": n
 function vTest(){
   const t=editTest||(testPrefill?{id:null,ts:testPrefill.ts||Date.now(),v:testPrefill.v,note:testPrefill.note}:{id:null,ts:Date.now(),v:{},note:''});
   const ps=Object.keys(P);
-  let h=`<div class="card"><h2>${editTest?'Modifica test':'Nuovo test'}</h2>${editTest?'':`<div class="row" style="margin-bottom:10px"><button type="button" class="btn sm" id="gtBtn">🧪 ${GT&&!GT.pick?L('Riprendi test guidato','Resume guided test'):L('Test guidato','Guided test')}</button>${isPro()?`<button type="button" class="btn sm sec" id="testPhotoBtn">✨ Leggi da foto</button>`:''}</div>${GT&&!GT.pick?`<div class="banner" style="margin-top:0">🧪 ${L('Test guidato in corso','Guided test in progress')}${GT.list.some(x=>x.tEnd&&x.tEnd>Date.now())?' · ⏱ '+L('timer attivi','timers running'):''}</div>`:''}${testPrefill&&testPrefill.src==='photo'?'<div class="banner" style="margin-top:0">Valori letti dalla foto: controllali prima di salvare.</div>':''}`}<form id="fTest">
+  let h=`<div class="card"><h2>${editTest?'Modifica test':'Nuovo test'}</h2>${editTest?'':`<div class="row" style="margin-bottom:10px"><button type="button" class="btn sm" id="gtBtn">🧪 ${GT&&!GT.pick?L('Riprendi test guidato','Resume guided test'):L('Test guidato','Guided test')}</button>${isPro()?`<button type="button" class="btn sm sec" id="testPhotoBtn">✨ Leggi da foto</button>`:''}</div>${GT&&!GT.pick?`<div class="banner" style="margin-top:0;display:flex;align-items:center;gap:8px"><span style="flex:1">🧪 ${L('Test guidato in corso','Guided test in progress')}${GT.list.some(x=>x.tEnd&&x.tEnd>Date.now())?' · ⏱ '+L('timer attivi','timers running'):''}</span><button type="button" class="btn sm sec" id="gtCancelB">${L('Annulla','Cancel')}</button></div>`:''}${testPrefill&&testPrefill.src==='photo'?'<div class="banner" style="margin-top:0">Valori letti dalla foto: controllali prima di salvare.</div>':''}`}<form id="fTest">
     <div class="f" style="margin-bottom:8px"><label>Data e ora</label><input type="datetime-local" name="ts" value="${toInput(t.ts)}"></div>
     <div class="grid">`;
   for(const p of ps){ const last=lastVal(p);
