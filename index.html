@@ -571,39 +571,59 @@ function buildIcs(){
 }
 
 /* ---------- Foto (IndexedDB, solo su questo dispositivo) ---------- */
-S.photos=[]; let photoSel=null, shotPick=false; // null = modalità normale, array = selezione per confronto
+S.photos=[]; let photoSel=null, shotPick=false, phFilt='all', phTarget=null;
+const LV_CORAL=['sps','lps','soft']; function isCoral(x){ return !!x&&LV_CORAL.includes(x.cat) }
+function corOf(p){ return p&&p.cor?S.livestock.find(x=>x.id===p.cor)||null:null }
+function corPhotos(id){ return S.photos.filter(p=>p.cor===id) }
+function phList(){ if(phFilt==='tank') return S.photos.filter(p=>!corOf(p)); if(phFilt.startsWith('c:')){ const id=phFilt.slice(2); return S.photos.filter(p=>p.cor===id) } return S.photos }
+function pickPhotoTarget(){
+  const cs=lvAlive().filter(isCoral); if(!cs.length){ phTarget=null; document.getElementById('photoIn').click(); return }
+  const m=document.createElement('div'); m.id='phPick'; m.style.cssText='position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center';
+  m.innerHTML=`<div style="background:var(--card);width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:14px;max-height:75vh;overflow:auto"><h2 style="margin:0 0 4px">${L('Di cosa è la foto?','What is the photo of?')}</h2>
+    <div class="small mut" style="margin-bottom:10px">${L('Le foto di un corallo restano anche nella galleria della vasca.','Coral photos also stay in the tank gallery.')}</div>
+    <button class="btn" data-pt="" style="width:100%;margin-bottom:8px">🏝 ${L('Vasca','Tank')}</button>
+    ${cs.map(x=>{ const th=lvThumb(x); return `<button class="btn sec" data-pt="${x.id}" style="width:100%;margin-bottom:6px;display:flex;align-items:center;gap:10px;text-align:left">${th?`<img src="${th}" style="width:36px;height:36px;border-radius:8px;object-fit:cover">`:'<span style="font-size:22px">🪸</span>'}<span>${esc(x.name)}</span><span class="mut small" style="margin-left:auto">${corPhotos(x.id).length} 📷</span></button>` }).join('')}
+    <button class="btn sec" data-pt="x" style="width:100%;margin-top:4px">${L('Annulla','Cancel')}</button></div>`;
+  m.onclick=e=>{ if(e.target===m) m.remove() };
+  m.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{ const v=b.dataset.pt; m.remove(); if(v==='x') return; phTarget=v||null; document.getElementById('photoIn').click() });
+  document.body.appendChild(m);
+} // null = modalità normale, array = selezione per confronto
 let _pdb=null;
 function pdb(){ if(_pdb) return _pdb; _pdb=new Promise((res,rej)=>{ try{ const r=indexedDB.open('reeflog-photos',1); r.onupgradeneeded=()=>r.result.createObjectStore('photos',{keyPath:'id'}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error) }catch(e){ rej(e) } }); return _pdb }
 async function ptx(mode,fn){ const db=await pdb(); return new Promise((res,rej)=>{ const tx=db.transaction('photos',mode); const st=tx.objectStore('photos'); const out=fn(st); tx.oncomplete=()=>res(out instanceof IDBRequest?out.result:out); tx.onerror=()=>rej(tx.error) }) }
-async function loadPhotos(){ try{ const all=await ptx('readonly',st=>st.getAll()); const ct=curTank(); const m=(all||[]).filter(p=>(p.tank||'main')===ct).map(p=>({id:p.id,ts:p.ts,note:p.note||'',thumb:p.thumb,lv:p.lv||null})).sort((a,b)=>b.ts-a.ts); S.photos=m.filter(p=>!p.lv); S.lvPhotos={}; for(const p of m) if(p.lv) S.lvPhotos[p.id]=p }catch(e){ S.photos=[]; S.lvPhotos={} } }
+async function loadPhotos(){ try{ const all=await ptx('readonly',st=>st.getAll()); const ct=curTank(); const m=(all||[]).filter(p=>(p.tank||'main')===ct).map(p=>({id:p.id,ts:p.ts,note:p.note||'',thumb:p.thumb,lv:p.lv||null,cor:p.cor||null})).sort((a,b)=>b.ts-a.ts); S.photos=m.filter(p=>!p.lv); S.lvPhotos={}; for(const p of m) if(p.lv) S.lvPhotos[p.id]=p }catch(e){ S.photos=[]; S.lvPhotos={} } }
 function allPhotoMetas(){ return [...S.photos,...Object.values(S.lvPhotos)] }
 async function getPhoto(id){ return ptx('readonly',st=>st.get(id)) }
 async function putPhoto(rec,quiet){ if(!rec.tank) rec.tank=curTank(); await ptx('readwrite',st=>st.put(rec)); if(!quiet) enqueue('photos',rec.id,'put') }
 async function delPhoto(id,quiet){ await ptx('readwrite',st=>st.delete(id)); if(!quiet) enqueue('photos',id,'del') }
 function loadImg(src){ return new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=src }) }
 async function resizeTo(img,max,q,type){ const sc=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)); const c=document.createElement('canvas'); c.width=Math.round(img.naturalWidth*sc); c.height=Math.round(img.naturalHeight*sc); c.getContext('2d').drawImage(img,0,0,c.width,c.height); return type==='url'? c.toDataURL('image/jpeg',q) : new Promise(r=>c.toBlob(r,'image/jpeg',q)) }
-async function addPhotos(files){
+async function addPhotos(files,cor){
   let n=0; toast('Elaborazione foto…');
   for(const f of files){ try{
     const url=URL.createObjectURL(f); const img=await loadImg(url);
     const blob=await resizeTo(img,1600,0.82); const thumb=await resizeTo(img,360,0.7,'url'); URL.revokeObjectURL(url);
     const lm=f.lastModified; const ts=(lm&&lm<=Date.now()&&lm>Date.now()-5*365*DAY)?lm:Date.now();
-    await putPhoto({id:uid(),ts,note:'',blob,thumb}); n++ }catch(e){} }
-  await loadPhotos(); toast(n?`${n} foto aggiunte`:'Foto non leggibile'); render();
+    const rec={id:uid(),ts,note:'',blob,thumb}; if(cor) rec.cor=cor; await putPhoto(rec); n++ }catch(e){} }
+  await loadPhotos(); const cx=cor&&S.livestock.find(x=>x.id===cor); toast(n?(cx?`${n} foto aggiunte a ${cx.name} (e alla galleria vasca)`:`${n} foto aggiunte`):'Foto non leggibile'); render();
 }
 function dayLabel(ts){ const si=startInfo(); if(!si) return ''; const d=Math.floor((day0(ts)-si.st)/DAY)+1; return d>=1?`giorno ${d}`:'' }
 function vFoto(){
   const sel=photoSel;
+  const cids=[...new Set(S.photos.filter(p=>corOf(p)).map(p=>p.cor))];
+  if(phFilt.startsWith('c:')&&!cids.includes(phFilt.slice(2))) phFilt='all';
+  const PL=phList();
   let h=`<div class="card"><h2>Foto della vasca <span class="tag">${S.photos.length}</span></h2>
     <div class="row"><button class="btn" id="addPhoto">📷 Aggiungi foto</button>${S.photos.length>=2?`<button class="btn sec" id="cmpBtn">${sel&&!shotPick?'Annulla confronto':'Confronta'}</button>`:''}${S.photos.length?`<button class="btn sec" id="shotBtn">${shotPick?L('Annulla','Cancel'):'📸 '+L('Scatta e confronta','Shoot and compare')}</button>`:''}</div>
     ${shotPick?`<div class="small" style="margin-top:8px;color:var(--acc)">${L('Tocca la foto da confrontare: comparirà in trasparenza sopra la fotocamera','Tap the photo to compare: it will appear see-through over the camera')}</div>`:sel?`<div class="small" style="margin-top:8px;color:var(--acc)">Tocca due foto da confrontare (${sel.length}/2)</div>`:''}
-    <div class="small mut" style="margin-top:6px">Le foto restano su questo telefono (ridotte a 1600 px). Per salvarle altrove usa il backup con foto in Impostazioni.</div></div>`;
+    <div class="small mut" style="margin-top:6px">Le foto restano su questo telefono (ridotte a 1600 px). Per salvarle altrove usa il backup con foto in Impostazioni.</div>
+    ${cids.length?`<div class="chips" style="margin-top:10px">${[['all',L('Tutte','All')],['tank','🏝 '+L('Vasca','Tank')],...cids.map(id=>['c:'+id,'🪸 '+esc((S.livestock.find(x=>x.id===id)||{}).name||'')])].map(([k,l])=>`<button class="chip ${phFilt===k?'on':''}" data-phf="${k}">${l}</button>`).join('')}</div>`:''}</div>`;
   if(!S.photos.length) return h+`<div class="card mut small">Ancora nessuna foto. Scattane una oggi: tra qualche settimana sarà bello confrontarla.</div>`;
   let lastM='';
   h+=`<div class="card">`;
-  const groups={}; for(const p of S.photos){ const m=new Date(p.ts).toLocaleDateString(LOC,{month:'long',year:'numeric'}); (groups[m]=groups[m]||[]).push(p) }
+  const groups={}; for(const p of PL){ const m=new Date(p.ts).toLocaleDateString(LOC,{month:'long',year:'numeric'}); (groups[m]=groups[m]||[]).push(p) }
   for(const m in groups){ h+=`<h2 style="margin-top:6px">${m}</h2><div class="pgrid" style="margin-bottom:10px">`;
-    for(const p of groups[m]){ const i=sel?sel.indexOf(p.id):-1; h+=`<button class="ph ${i>=0?'sel':''}" data-ph="${p.id}"><img src="${p.thumb}" alt=""><span><em><strong>${fdate(p.ts)}</strong>${p.note?' · '+esc(p.note):(dayLabel(p.ts)?' · '+dayLabel(p.ts):'')}</em></span>${i>=0?`<b>${i+1}</b>`:''}</button>` }
+    for(const p of groups[m]){ const i=sel?sel.indexOf(p.id):-1; h+=`<button class="ph ${i>=0?'sel':''}" data-ph="${p.id}"><img src="${p.thumb}" alt=""><span><em><strong>${fdate(p.ts)}</strong>${corOf(p)?' · 🪸 '+esc(corOf(p).name):''}${p.note?' · '+esc(p.note):(dayLabel(p.ts)?' · '+dayLabel(p.ts):'')}</em></span>${i>=0?`<b>${i+1}</b>`:''}</button>` }
     h+=`</div>` }
   return h+`</div>`;
 }
@@ -612,25 +632,27 @@ function ovOpened(){ try{ if(!(history.state&&history.state.ov)) history.pushSta
 function ovClose(){ if(history.state&&history.state.ov){ history.back() } else { closeOv(); render() } }
 function closeOv(){ camStop(); const o=document.getElementById('ov'); o.classList.add('hide'); o.innerHTML=''; ovUrls.forEach(u=>URL.revokeObjectURL(u)); ovUrls=[]; document.body.style.overflow='' }
 async function openViewer(id){
-  const list=S.photos; let idx=list.findIndex(p=>p.id===id); if(idx<0) return;
+  const list=phList().slice(); let idx=list.findIndex(p=>p.id===id); if(idx<0) return;
   const o=document.getElementById('ov'); document.body.style.overflow='hidden';
   const show=async()=>{
     ovUrls.forEach(u=>URL.revokeObjectURL(u)); ovUrls=[];
     const meta=list[idx]; const rec=await getPhoto(meta.id); const url=rec&&rec.blob?URL.createObjectURL(rec.blob):meta.thumb; if(rec&&rec.blob) ovUrls.push(url);
-    o.innerHTML=`<div class="top"><div style="flex:1"><b>${new Date(meta.ts).toLocaleDateString(LOC,{weekday:'short',day:'numeric',month:'long',year:'numeric'})}</b><div class="small" style="color:#bbb">${dayLabel(meta.ts)}${dayLabel(meta.ts)?' dall\'avvio · ':''}${idx+1} di ${list.length}</div></div>
+    o.innerHTML=`<div class="top"><div style="flex:1"><b>${new Date(meta.ts).toLocaleDateString(LOC,{weekday:'short',day:'numeric',month:'long',year:'numeric'})}</b><div class="small" style="color:#bbb">${corOf(meta)?'🪸 '+esc(corOf(meta).name)+' · ':''}${dayLabel(meta.ts)}${dayLabel(meta.ts)?' dall\'avvio · ':''}${idx+1} di ${list.length}</div></div>
       ${isPro()?'<button class="btn sm" id="ovAI">✨ Analizza</button>':''}<button class="btn sm sec" id="ovDel">🗑</button><button class="btn sm sec" id="ovX">✕</button></div>
       <div class="stage"><img src="${url}" alt="">${idx<list.length-1?'<button class="nav" id="ovPrev" style="left:4px">‹</button>':''}${idx>0?'<button class="nav" id="ovNext" style="right:4px">›</button>':''}</div>
-      <div class="row" style="margin-top:8px"><input id="ovNote" placeholder="Nota (es. nuovo corallo, alga in calo…)" value="${esc(meta.note)}" style="flex:1"><input type="date" id="ovDate" value="${toInput(meta.ts).slice(0,10)}" style="width:150px"></div>`;
+      <div class="row" style="margin-top:8px"><input id="ovNote" placeholder="Nota (es. nuovo corallo, alga in calo…)" value="${esc(meta.note)}" style="flex:1"><input type="date" id="ovDate" value="${toInput(meta.ts).slice(0,10)}" style="width:150px"></div>
+      ${S.livestock.some(isCoral)?`<div class="row" style="margin-top:6px;align-items:center"><span class="small" style="color:#bbb">${L('Collegata a','Linked to')}</span><select id="ovCor" style="flex:1"><option value="">🏝 ${L('Vasca','Tank')}</option>${S.livestock.filter(x=>isCoral(x)&&((x.status||'alive')==='alive'||x.id===meta.cor)).map(x=>`<option value="${x.id}" ${meta.cor===x.id?'selected':''}>🪸 ${esc(x.name)}</option>`).join('')}</select></div>`:''}`;
     const oa=document.getElementById('ovAI'); if(oa) oa.onclick=async()=>{ oa.disabled=true; const r=await getPhoto(meta.id); if(!r||!r.blob) return; const img=await blobToAiImg(r.blob,`Foto del ${fdate(meta.ts,true)}${meta.note?' · '+meta.note:''}`); closeOv(); aiAsk(`Analizza questa foto della mia vasca (${fdate(meta.ts,true)}${dayLabel(meta.ts)?', '+dayLabel(meta.ts)+' dell\'avvio':''}${meta.note?', nota: '+meta.note:''}). Cosa vedi? Ci sono alghe, cyano, dinoflagellati o problemi sui coralli? Collega quello che vedi ai miei parametri.`,img) };
     document.getElementById('ovX').onclick=ovClose;
     const pv=document.getElementById('ovPrev'); if(pv) pv.onclick=()=>{ idx++; show() };
     const nx=document.getElementById('ovNext'); if(nx) nx.onclick=()=>{ idx--; show() };
     const del=document.getElementById('ovDel'); del.onclick=async()=>{ if(del.dataset.c!=='1'){ del.dataset.c='1'; del.textContent='Elimina?'; del.classList.add('danger'); return }
-      await delPhoto(meta.id); await loadPhotos(); toast('Foto eliminata'); if(!S.photos.length){ ovClose(); return } idx=Math.min(idx,S.photos.length-1); list.splice(0,list.length,...S.photos); show() };
+      await delPhoto(meta.id); await loadPhotos(); toast('Foto eliminata'); list.splice(idx,1); if(!list.length){ ovClose(); return } idx=Math.min(idx,list.length-1); show() };
     const save=async()=>{ const nEl=document.getElementById('ovNote'), dEl=document.getElementById('ovDate'); if(!nEl||!dEl) return; const note=nEl.value.trim(), dv=dEl.value; const r=await getPhoto(meta.id); if(!r) return;
       let ts=r.ts; if(dv){ const old=new Date(r.ts); const nd=new Date(dv+'T00:00'); nd.setHours(old.getHours(),old.getMinutes()); if(isFinite(nd)) ts=nd.getTime() }
       if(note===r.note&&ts===r.ts) return; r.note=note; r.ts=ts; await putPhoto(r); meta.note=note; meta.ts=ts; await loadPhotos(); toast('Salvato') };
     document.getElementById('ovNote').onchange=save; document.getElementById('ovDate').onchange=save;
+    const oc=document.getElementById('ovCor'); if(oc) oc.onchange=async()=>{ const r=await getPhoto(meta.id); if(!r) return; const v=oc.value||null; if(v) r.cor=v; else delete r.cor; await putPhoto(r); meta.cor=v; await loadPhotos(); toast(v?L('Collegata al corallo','Linked to coral'):L('Ora è una foto della vasca','Now a tank photo')); show() };
     // swipe
     let x0=null; const stg=o.querySelector('.stage'); stg.ontouchstart=e=>{x0=e.touches[0].clientX}; stg.ontouchend=e=>{ if(x0==null) return; const dx=e.changedTouches[0].clientX-x0; x0=null; if(dx>50&&idx<list.length-1){idx++;show()} else if(dx<-50&&idx>0){idx--;show()} };
   };
@@ -742,7 +764,7 @@ async function openShot(refId){
   o.classList.remove('hide'); ovOpened();
 }
 async function photosForBackup(){ const out=[]; for(const m of allPhotoMetas()){ const r=await getPhoto(m.id); if(!r||!r.blob) continue;
-  const d=await new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.readAsDataURL(r.blob) }); out.push({id:r.id,ts:r.ts,note:r.note||'',thumb:r.thumb,lv:r.lv||null,data:d}) } return out }
+  const d=await new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.readAsDataURL(r.blob) }); out.push({id:r.id,ts:r.ts,note:r.note||'',thumb:r.thumb,lv:r.lv||null,cor:r.cor||null,data:d}) } return out }
 
 
 
@@ -1185,7 +1207,7 @@ async function gdBackup(manual){
     const tok=await gdToken(), files=await gdList(tok), byName=Object.fromEntries(files.map(f=>[f.name,f]));
     if(byName['reeflog-data.json']&&!localHasData()) throw new Error(L('Questo telefono non ha ancora dati: il backup su Drive non è stato sovrascritto. Usa Ripristina.','This phone has no data yet: the Drive backup was not overwritten. Use Restore.'));
     const keys={}; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&k.startsWith('reeflog.')&&!GD_SKIP.test(k)) keys[k]=localStorage.getItem(k) }
-    const all=await ptx('readonly',st=>st.getAll())||[]; const metas=all.map(p=>({id:p.id,ts:p.ts,note:p.note||'',thumb:p.thumb,lv:p.lv||null,tank:p.tank||'main'}));
+    const all=await ptx('readonly',st=>st.getAll())||[]; const metas=all.map(p=>({id:p.id,ts:p.ts,note:p.note||'',thumb:p.thumb,lv:p.lv||null,cor:p.cor||null,tank:p.tank||'main'}));
     let up=0; for(const p of all){ const n='p_'+p.id+'.jpg'; if(byName[n]||!p.blob) continue; GD_msg=`Carico le foto (${++up})…`; if(view==='sync') render(); await gdUpload(tok,n,p.blob,'image/jpeg') }
     const keep=new Set(all.map(p=>'p_'+p.id+'.jpg')); if(all.length) for(const f of files) if(/^p_.*\.jpg$/.test(f.name)&&!keep.has(f.name)) await gdFetch(tok,`${GD_API}/files/${f.id}`,{method:'DELETE'}).catch(()=>{});
     const data=JSON.stringify({app:'reeflog',kind:'drive',v:1,ver:APP_VERSION,ts:Date.now(),keys,photos:metas});
@@ -1203,7 +1225,7 @@ async function gdRestore(){
     const j=await (await gdFetch(tok,`${GD_API}/files/${f.id}?alt=media`)).json(); if(!j||j.app!=='reeflog'||!j.keys) throw new Error('Backup su Drive non valido');
     const byName=Object.fromEntries(fs.map(x=>[x.name,x])); let n=0;
     for(const m of (j.photos||[])){ const x=byName['p_'+m.id+'.jpg']; if(!x) continue; GD_msg=`Scarico le foto (${++n}/${j.photos.length})…`; render();
-      try{ const blob=await (await gdFetch(tok,`${GD_API}/files/${x.id}?alt=media`)).blob(); await putPhoto({id:m.id,ts:m.ts,note:m.note,thumb:m.thumb,lv:m.lv,tank:m.tank,blob},true) }catch(e){ console.warn(e) } }
+      try{ const blob=await (await gdFetch(tok,`${GD_API}/files/${x.id}?alt=media`)).blob(); await putPhoto({id:m.id,ts:m.ts,note:m.note,thumb:m.thumb,lv:m.lv,cor:m.cor||null,tank:m.tank,blob},true) }catch(e){ console.warn(e) } }
     for(let i=localStorage.length-1;i>=0;i--){ const k=localStorage.key(i); if(k&&/^reeflog\.v1(\.|$)/.test(k)&&!(k in j.keys)) localStorage.removeItem(k) }
     for(const [k,v] of Object.entries(j.keys)) if(!GD_SKIP.test(k)) localStorage.setItem(k,v);
     gdSet({last:j.ts,err:'',hash:''}); snoozeBackup(); toast('Dati ripristinati'); setTimeout(()=>location.reload(),900);
@@ -1585,6 +1607,7 @@ function stockInfo(it){
   // ritmo di consumo: storico degli ultimi 30 giorni (o dall'inizio dei dati, se più recente)
   const first=Math.min(...[...S.tests,...S.events,...S.doses].map(x=>x.ts).filter(Boolean),now), from=Math.max(now-30*DAY,first), span=(now-from)/DAY; let rate=span>=3?stockUsed(it,from,now)/span:0;
   if(['aio','ca','kh','mg','p4'].includes(it.type)){ const r=curReg(now); let cr=0; if(r) cr=it.type==='aio'?(r.kind==='aio'?num(r.aio)||0:0):(r.kind!=='aio'&&r.kind!=='reactor'?num(r[it.type])||0:0); if(cr>0) rate=cr; }
+  if(it.type==='other'&&it.task==='feed'){ const nm=(it.name||'').trim().toLowerCase(); let rr=0; for(const r of routines()) if((r.food||'').trim().toLowerCase()===nm) rr+=(num(r.qty)||0)*((r.times||[]).length||1)/Math.max(1,parseInt(r.every)||1); if(rr>0) rate=rr }
   if(!rate&&it.type==='other'&&it.task&&num(it.per)){ const tk=S.tasks.find(x=>x.id===it.task); if(tk) rate=num(it.per)/taskEveryDays(tk) }
   const days= rate>0? rem/rate : null;
   const exp=num(it.expiry), expDays= exp? Math.floor((exp-now)/DAY) : null;
@@ -1705,7 +1728,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.19.6';
+const APP_VERSION='1.20.1';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2302,18 +2325,18 @@ function vAnimali(){
   if(all.length){ h+=`<div class="list small" style="margin-top:8px">`; for(const c of Object.keys(LV_CAT)) if(byCat[c]) h+=`<div class="it"><div class="body">${LV_CAT[c][0]} ${LV_CAT[c][1]}</div><div class="mut">${byCat[c].alive} in vasca</div><div style="min-width:70px;text-align:right"><b>${eur(byCat[c].spent)}</b></div></div>`; h+=`</div>` }
   h+=`<button class="btn" id="lvAdd" style="margin-top:10px;width:100%">+ Aggiungi animale o corallo</button></div>`;
   if(lvEdit) h+=lvForm();
-  const chips=[['alive','In vasca'],['all','Tutti'],['lost','Persi/ceduti'],...Object.keys(LV_CAT).filter(c=>all.some(x=>(x.cat||'other')===c)).map(c=>[c,LV_CAT[c][1]])];
+  const chips=[['alive','In vasca'],['all','Tutti'],['lost','Persi/ceduti'],['cor','🪸 Coralli'],...Object.keys(LV_CAT).filter(c=>all.some(x=>(x.cat||'other')===c)).map(c=>[c,LV_CAT[c][1]])];
   h+=`<div class="chips" style="margin-top:10px">${chips.map(([k,l])=>`<button class="chip ${lvFilter===k?'on':''}" data-lvf="${k}">${l}</button>`).join('')}</div>`;
-  const L=all.filter(x=>{ const st=x.status||'alive'; if(lvFilter==='alive') return st==='alive'; if(lvFilter==='lost') return st!=='alive'; if(lvFilter==='all') return true; return (x.cat||'other')===lvFilter }).sort((a,b)=>b.ts-a.ts);
+  const L=all.filter(x=>{ const st=x.status||'alive'; if(lvFilter==='alive') return st==='alive'; if(lvFilter==='lost') return st!=='alive'; if(lvFilter==='all') return true; if(lvFilter==='cor') return isCoral(x); return (x.cat||'other')===lvFilter }).sort((a,b)=>b.ts-a.ts);
   if(!all.length) return h+`<div class="card small mut">Nessuna scheda. Aggiungi i primi abitanti: anche squadra di pulizia e rocce vive con ospiti.</div>`;
-  if(!L.length) return h+`<div class="card small mut">Nessun elemento in questo filtro.</div>`;
+  if(!L.length) return h+`<div class="card small mut">${lvFilter==='cor'?'Nessun corallo ancora. Aggiungilo con “+ Aggiungi animale o corallo” scegliendo SPS, LPS o molli: poi potrai seguirne la crescita con le foto.':'Nessun elemento in questo filtro.'}</div>`;
   for(const x of L){ const th=lvThumb(x), st=x.status||'alive', cat=LV_CAT[x.cat||'other']||LV_CAT.other;
     const days=Math.floor(((st==='alive'?Date.now():(x.endTs||Date.now()))-x.ts)/DAY);
     h+=`<div class="card row" data-lv="${x.id}" style="flex-wrap:nowrap;align-items:flex-start;gap:12px;${st!=='alive'?'opacity:.6':''}">
       ${th?`<img src="${th}" style="width:76px;height:76px;object-fit:cover;border-radius:10px;flex:none">`:`<div style="width:76px;height:76px;border-radius:10px;background:var(--card2);display:flex;align-items:center;justify-content:center;font-size:30px;flex:none">${cat[0]}</div>`}
       <div style="flex:1;min-width:0"><div><b>${esc(x.name)}</b>${(num(x.qty)||1)>1?` <span class="mut">×${num(x.qty)}</span>`:''}</div>
         ${x.species?`<div class="small mut" style="font-style:italic">${esc(x.species)}</div>`:''}
-        <div class="small" style="margin-top:3px"><span class="tag">${cat[1]}</span> ${st!=='alive'?`<span class="tag" style="color:#ffb4b4">${LV_ST[st]} ${x.endTs?fdate(x.endTs):''}</span>`:''}</div>
+        <div class="small" style="margin-top:3px"><span class="tag">${cat[1]}</span> ${isCoral(x)&&corPhotos(x.id).length?`<span class="tag">📈 ${corPhotos(x.id).length} foto</span> `:''}${st!=='alive'?`<span class="tag" style="color:#ffb4b4">${LV_ST[st]} ${x.endTs?fdate(x.endTs):''}</span>`:''}</div>
         <div class="small mut" style="margin-top:3px">Inserito ${fdate(x.ts,true)} · ${st==='alive'?'in vasca da ':'rimasto '}${days} gg${dayLabel(x.ts)?` · ${dayLabel(x.ts)} dell'avvio`:''}</div>
         <div class="small" style="margin-top:2px">${x.source?esc(x.source):''}${x.source&&num(x.price)!=null?' · ':''}${num(x.price)!=null?'<b>'+eur(num(x.price))+'</b>':''}</div>
         ${x.note?`<div class="small mut" style="margin-top:2px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${esc(x.note)}</div>`:''}</div></div>`;
@@ -2336,9 +2359,20 @@ function lvForm(){
     <div class="small mut" style="margin-top:4px">💶 ${expOf('lv:'+x.id)?L('Collegato alle Spese 🔗: se cambi il prezzo si aggiorna anche lì.','Linked to Expenses 🔗: if you change the price it updates there too.'):L('Se indichi il prezzo, viene aggiunto da solo anche nelle Spese.','If you enter a price, it is also added to Expenses automatically.')}</div>
     ${isNew?'':`<div class="row" style="margin-top:8px"><div class="f"><label>Stato</label><select name="status" id="lvSt">${Object.entries(LV_ST).map(([k,l])=>`<option value="${k}" ${st===k?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="f ${st==='alive'?'hide':''}" id="lvEndF"><label>Dal</label><input type="date" name="endTs" value="${toInput(x.endTs||Date.now()).slice(0,10)}"></div></div>`}
+    ${!isNew&&isCoral(x)?corGrowth(x):''}
     <div class="f" style="margin-top:8px"><label>Note</label><textarea name="note" rows="4" style="min-height:90px" placeholder="posizione in vasca, acclimatazione, alimentazione…">${esc(x.note||'')}</textarea></div>
     <div class="row" style="margin-top:10px"><button class="btn" type="submit">Salva</button><button class="btn sec" type="button" id="lvCancel">Annulla</button>${isNew?'':`<button class="btn sm danger" type="button" id="lvDel" style="margin-left:auto">Elimina</button>`}</div>
     ${isNew?'<div class="small mut" style="margin-top:6px">L\'inserimento viene annotato anche nel diario.</div>':''}</form></div>`;
+}
+function corGrowth(x){
+  const ps=corPhotos(x.id).slice().sort((a,b)=>a.ts-b.ts);
+  let h=`<div style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:12px"><div class="row" style="align-items:center"><b>📈 ${L('Crescita','Growth')}</b><span class="tag">${ps.length} foto</span>
+    <button type="button" class="btn sm" id="corAdd" style="margin-left:auto">＋ Foto</button>${ps.length>=2?`<button type="button" class="btn sm sec" id="corCmp">${L('Confronta prima e ultima','Compare first and last')}</button>`:''}</div>`;
+  if(!ps.length) return h+`<div class="small mut" style="margin-top:6px">${L('Nessuna foto ancora. Scattane una ogni tanto dalla stessa angolazione: la nota di ogni foto diventa il diario di crescita. Le foto compaiono anche nella galleria della vasca.','No photos yet. Take one now and then from the same angle: each photo note becomes the growth diary. Photos also appear in the tank gallery.')}</div></div>`;
+  h+=`<div style="display:flex;gap:8px;overflow-x:auto;margin-top:8px;padding-bottom:4px">`;
+  for(const p of ps) h+=`<button type="button" data-corph="${p.id}" style="flex:none;width:92px;padding:0;border:none;background:none;color:inherit;text-align:left"><img src="${p.thumb}" style="width:92px;height:92px;object-fit:cover;border-radius:10px"><div class="small" style="margin-top:2px"><b>${fdate(p.ts)}</b></div>${p.note?`<div class="small mut" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(p.note)}</div>`:''}</button>`;
+  const d=Math.round((ps[ps.length-1].ts-ps[0].ts)/DAY);
+  return h+`</div>${ps.length>=2?`<div class="small mut">${L('Dalla prima foto','Since first photo')}: ${d} gg · ${L('tocca una foto per la nota','tap a photo to add a note')}</div>`:''}</div>`;
 }
 function dateToTs(v,fallback){ if(!v) return fallback; const d=new Date(v+'T12:00'); return isFinite(d)?d.getTime():fallback }
 function bindAnimali(){
@@ -2349,9 +2383,12 @@ function bindAnimali(){
   const f=document.getElementById('fLv'); if(!f) return;
   document.getElementById('lvCancel').onclick=()=>{ lvEdit=null; lvPendingPhoto=null; render() };
   document.getElementById('lvPhotoBtn').onclick=()=>document.getElementById('lvPhotoIn').click();
+  const ca=document.getElementById('corAdd'); if(ca) ca.onclick=()=>{ phTarget=lvEdit.id; document.getElementById('photoIn').click() };
+  const cc=document.getElementById('corCmp'); if(cc) cc.onclick=()=>{ const ps=corPhotos(lvEdit.id).slice().sort((a,b)=>a.ts-b.ts); if(ps.length>=2) openCompare(ps[0].id,ps[ps.length-1].id) };
+  app.querySelectorAll('[data-corph]').forEach(b=>b.onclick=()=>{ const pf=phFilt; phFilt='c:'+lvEdit.id; openViewer(b.dataset.corph); phFilt=pf });
   const sel=document.getElementById('lvSt'); if(sel) sel.onchange=()=>document.getElementById('lvEndF').classList.toggle('hide',sel.value==='alive');
   const del=document.getElementById('lvDel'); if(del) del.onclick=async()=>{ if(del.dataset.c!=='1'){ del.dataset.c='1'; del.textContent='Confermi?'; return }
-    const x=lvEdit; if(x.photo){ await delPhoto(x.photo); await loadPhotos() } await delItem('livestock',x.id); lvEdit=null; toast('Scheda eliminata'); render() };
+    const x=lvEdit; if(x.photo){ await delPhoto(x.photo) } for(const p of corPhotos(x.id)){ const r=await getPhoto(p.id); if(r){ delete r.cor; await putPhoto(r) } } await loadPhotos(); await delItem('livestock',x.id); lvEdit=null; toast('Scheda eliminata'); render() };
   f.onsubmit=async e=>{ e.preventDefault(); const o=formVals(f); if(!(o.name||'').trim()){ toast('Inserisci il nome'); return }
     const isNew=!lvEdit.id; const x=Object.assign(clone(lvEdit),{id:lvEdit.id||uid(),name:o.name.trim(),species:(o.species||'').trim(),cat:o.cat,ts:dateToTs(o.ts,lvEdit.ts||Date.now()),source:(o.source||'').trim(),price:num(o.price),qty:Math.max(1,Math.round(num(o.qty)||1)),note:(o.note||'').trim()});
     if(!isNew){ x.status=o.status||'alive'; x.endTs= x.status==='alive'? null : dateToTs(o.endTs,Date.now()) } else x.status='alive';
@@ -2401,7 +2438,7 @@ async function push(){
       const path=`${sbUser.id}/${id}.jpg`;
       if(op==='put'){ const r=await getPhoto(id);
         if(r&&r.blob){ const up=await sb.storage.from('photos').upload(path,r.blob,{upsert:true,contentType:'image/jpeg'}); if(up.error) throw up.error;
-          const {error}=await sb.from('items').upsert({user_id:sbUser.id,coll,id,data:{id,ts:r.ts,note:r.note||'',thumb:r.thumb,lv:r.lv||null},deleted:false},{onConflict:'user_id,coll,id'}); if(error) throw error }
+          const {error}=await sb.from('items').upsert({user_id:sbUser.id,coll,id,data:{id,ts:r.ts,note:r.note||'',thumb:r.thumb,lv:r.lv||null,cor:r.cor||null},deleted:false},{onConflict:'user_id,coll,id'}); if(error) throw error }
       }else{ await sb.storage.from('photos').remove([path]);
         const {error}=await sb.from('items').upsert({user_id:sbUser.id,coll,id,data:null,deleted:true},{onConflict:'user_id,coll,id'}); if(error) throw error }
       delete Q[k]; saveQ(); updHdr(); continue;
@@ -2427,7 +2464,7 @@ async function pull(){
       if(r.coll==='photos'){
         const ex=await getPhoto(r.id);
         if(r.deleted){ if(ex){ await delPhoto(r.id,true); photosChanged=true } continue }
-        if(!ex){ const dl=await sb.storage.from('photos').download(`${sbUser.id}/${r.id}.jpg`); if(dl.error||!dl.data) continue; await putPhoto({id:r.id,ts:r.data.ts,note:r.data.note||'',thumb:r.data.thumb,lv:r.data.lv||null,blob:dl.data},true); photosChanged=true }
+        if(!ex){ const dl=await sb.storage.from('photos').download(`${sbUser.id}/${r.id}.jpg`); if(dl.error||!dl.data) continue; await putPhoto({id:r.id,ts:r.data.ts,note:r.data.note||'',thumb:r.data.thumb,lv:r.data.lv||null,cor:r.data.cor||null,blob:dl.data},true); photosChanged=true }
         else if(ex.ts!==r.data.ts||(ex.note||'')!==(r.data.note||'')){ ex.ts=r.data.ts; ex.note=r.data.note||''; await putPhoto(ex,true); photosChanged=true }
         continue;
       }
@@ -3092,7 +3129,7 @@ function parseHash(){
 function applyRoute(){
   const [v,sb]=parseHash(); const changed=(v!==view||sb!==sub);
   view=v; sub=sb; confirmKey=null; if(sb) lastSub[v]=sb;
-  if(changed){ if(!(v==='param'&&sb==='nuovo')) editTest=null; expEdit=null; feedEdit=null; if(v!=='icp') icpEdit=null; icpEl=null; doneOpen=null; editTask=null; photoSel=null; shotPick=false; stockEdit=null; gearEdit=null; gearTaskFor=null; if(v!=='vasca'){ lvEdit=null; lvPendingPhoto=null } }
+  if(changed){ if(!(v==='param'&&sb==='nuovo')) editTest=null; expEdit=null; feedEdit=null; if(v!=='icp') icpEdit=null; icpEl=null; doneOpen=null; editTask=null; photoSel=null; shotPick=false; phFilt='all'; stockEdit=null; gearEdit=null; gearTaskFor=null; if(v!=='vasca'){ lvEdit=null; lvPendingPhoto=null } }
   const tab= v==='home'||v==='homecfg'?'home': v==='param'?'param': v==='vasca'?'vasca':'menu';
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===tab));
   closeSheet(); render(); if(changed) window.scrollTo(0,0);
@@ -3156,7 +3193,7 @@ function openSheet(){
     else if(k==='dose') go('dosi');
     else if(k==='wc'){ const t=S.tasks.find(x=>x.wc); if(t){ go('manut'); setTimeout(()=>{ doneOpen=t.id; render(); document.getElementById('fDone')?.scrollIntoView({block:'center'}) },60) } else { evPreset='wc'; go('diario') } }
     else if(k==='tds'){ go('osmosi'); setTimeout(()=>document.querySelector('#fTds input')?.focus(),80) }
-    else if(k==='photo') document.getElementById('photoIn').click();
+    else if(k==='photo') pickPhotoTarget();
     else if(k==='shot'){ if(!S.photos.length){ toast(L('Prima aggiungi almeno una foto della vasca','First add at least one tank photo')); go('vasca-foto'); return } go('vasca-foto'); setTimeout(()=>{ shotPick=true; photoSel=[]; render() },60) }
     else if(k==='lv'){ go('vasca-animali'); setTimeout(()=>{ lvEdit={}; lvPendingPhoto=null; render() },60) }
     else if(k==='rec'){ go('vasca-animali'); setTimeout(()=>{ lvEdit={}; lvPendingPhoto=null; render(); toast(L('Scegli la foto, poi tocca ✨ Riconosci dalla foto','Pick the photo, then tap ✨ Identify from photo')); document.getElementById('lvPhotoIn').click() },60) }
@@ -3240,8 +3277,9 @@ function bind(){
       : Object.assign({id:uid(),ts:fromInput(o.ts),kind:'balling',ca:num(o.ca)||0,kh:num(o.kh)||0,mg:num(o.mg)||0,note:(o.note||'').trim()},p4On()?{p4:num(o.p4)||0,p4n:p4Name()}:{});
     if(await saveItem('doses',item)){ toast('Dose salvata'); render() } };
 
-  const ap=document.getElementById('addPhoto')||document.getElementById('homeAddPhoto'); if(ap) ap.onclick=()=>document.getElementById('photoIn').click();
-  const hp=document.getElementById('homeAddPhoto'); if(hp) hp.onclick=()=>document.getElementById('photoIn').click();
+  const ap=document.getElementById('addPhoto')||document.getElementById('homeAddPhoto'); if(ap) ap.onclick=pickPhotoTarget;
+  const hp=document.getElementById('homeAddPhoto'); if(hp) hp.onclick=pickPhotoTarget;
+  app.querySelectorAll('[data-phf]').forEach(b=>b.onclick=()=>{ phFilt=b.dataset.phf; photoSel=null; shotPick=false; render() });
   const cb=document.getElementById('cmpBtn'); if(cb) cb.onclick=()=>{ photoSel=photoSel&&!shotPick?null:[]; shotPick=false; render() };
   const sb=document.getElementById('shotBtn'); if(sb) sb.onclick=()=>{ if(shotPick){ shotPick=false; photoSel=null } else { shotPick=true; photoSel=[] } render() };
   app.querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>{ const id=b.dataset.ph;
@@ -3366,7 +3404,7 @@ document.getElementById('fileIn').onchange=async e=>{
   toast('Importazione in corso…');
   let n=0;
   for(const c of COLLS) for(const it of (j[c]||[])){ if(it&&it.id&&(['tasks','livestock','stock','gear'].includes(c)||isFinite(it.ts))){ if(S.mode==='db'){ try{ await base.collection(c).doc(String(it.id)).set(it); n++ }catch(err){ handleErr(err); return } } else { const a=S[c]; const i=a.findIndex(x=>x.id===it.id); if(i>=0)a[i]=it; else a.push(it); n++ } } }
-  let np=0; if(Array.isArray(j.photos)) for(const p of j.photos){ try{ if(!p||!p.id||!p.data) continue; const blob=await (await fetch(p.data)).blob(); await putPhoto({id:p.id,ts:p.ts,note:p.note||'',thumb:p.thumb,lv:p.lv||null,blob}); np++ }catch(err){} }
+  let np=0; if(Array.isArray(j.photos)) for(const p of j.photos){ try{ if(!p||!p.id||!p.data) continue; const blob=await (await fetch(p.data)).blob(); await putPhoto({id:p.id,ts:p.ts,note:p.note||'',thumb:p.thumb,lv:p.lv||null,cor:p.cor||null,blob}); np++ }catch(err){} }
   if(np){ await loadPhotos(); n+=np }
   S.settings=Object.assign(clone(DEF_SETTINGS),j.settings||S.settings,{welcomed:true}); await saveSettings();
   if(S.mode==='local') lsSave();
@@ -3383,7 +3421,7 @@ function lvFormRestore(o){ const f=document.getElementById('fLv'); if(!f||!o) re
 document.getElementById('testPhotoIn').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; const b=document.getElementById('testPhotoBtn'); if(b){ b.disabled=true; b.textContent='Leggo la foto…' }
   try{ testPrefill=await readTestPhoto(f); render(); toast('Controlla i valori e premi Salva') }catch(err){ toast(err.message); render() } };
 document.getElementById('aiPhotoIn').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; try{ AI.pendingImg=await blobToAiImg(f,'Foto allegata'); render() }catch(err){ toast('Foto non leggibile') } };
-document.getElementById('photoIn').onchange=e=>{ const fs=[...e.target.files]; e.target.value=''; if(fs.length) addPhotos(fs) };
+document.getElementById('photoIn').onchange=e=>{ const fs=[...e.target.files]; e.target.value=''; const c=phTarget; phTarget=null; if(fs.length) addPhotos(fs,c) };
 window.addEventListener('popstate',()=>{ if(!document.getElementById('ov').classList.contains('hide')){ closeOv(); render() } });
 // Tasto indietro di Android (app nativa): chiude finestre, torna alla sezione precedente, poi esce
 (function(){ const C=CAP(); if(!C) return; const A=(C.Plugins&&C.Plugins.App)||(C.registerPlugin&&C.registerPlugin('App')); if(!A||!A.addListener) return;
