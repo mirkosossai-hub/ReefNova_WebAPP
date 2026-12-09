@@ -1728,7 +1728,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.21.1';
+const APP_VERSION='1.21.2';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2886,7 +2886,9 @@ function gtBind(g){
     if(a==='ai'){ const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; inp.setAttribute('capture','environment');
       inp.onchange=async()=>{ const f=inp.files[0]; if(!f) return; t.aiBusy=true; gtRender(); try{ const o=await gtReadPhoto(t.kit,f); if(o.value!=null) t.inp.v=o.value; t.ai=(o.value!=null?`AI: ${fmt(o.value,3)}${o.low!=null&&o.high!=null?` (${fmt(o.low,3)}–${fmt(o.high,3)})`:''} · ${L('affidabilità','confidence')} ${o.confidence||'?'}. `:'')+(o.note||'')+' '+L('Controlla e conferma.','Check and confirm.') }catch(err){ t.ai=err.message } t.aiBusy=false; gtRender() }; inp.click(); return }
     if(a==='fill'){ const v=Object.assign({},(testPrefill&&testPrefill.v)||{}); const kits={}, names=[]; for(const x of GT.list) if(x.done){ v[x.kit.param]=+x.val.toFixed(4); kits[x.kit.param]=x.kit.id; names.push(x.kit.brand+' '+P[x.kit.param].n) }
-      const note=(testPrefill&&testPrefill.note)||''; testPrefill={ts:(testPrefill&&testPrefill.ts)||Date.now(),v,note:note||(L('Test guidato','Guided test')+': '+names.join(', '))}; testKits=Object.assign(testKits||{},kits);
+      testKits=Object.assign(testKits||{},kits); const pre=L('Test guidato','Guided test')+': ', old=(testPrefill&&testPrefill.note)||'';
+      const auto=pre+KIT_ORDER.filter(q=>testKits[q]&&kitById(testKits[q])).map(q=>kitById(testKits[q]).brand+' '+P[q].n).join(', ');
+      testPrefill={ts:(testPrefill&&testPrefill.ts)||Date.now(),v,note:(!old||old.startsWith(pre))?auto:old};
       for(const x of GT.list) if(x.tEnd&&x.tEnd>Date.now()) gtNotif(x,false); GT=null; gtHide(); go('param-nuovo'); toast(L('Controlla i valori e premi Salva','Check the values and tap Save')); return }
   });
   g.addEventListener('input',e=>{ const el=e.target; if(!GT||!el.dataset.gi) return; const t=GT.list[GT.cur]; t.inp[el.dataset.gi]=num(el.value); const r=document.getElementById('gtRes'); if(r) r.innerHTML=gtResHtml(t);
@@ -2911,7 +2913,7 @@ function vTest(){
     h+=`<div class="f"><label>${P[p].n}${P[p].u?' ('+P[p].u+')':''}</label><input name="${p}" inputmode="decimal" autocomplete="off" value="${t.v[p]!=null?esc(String(t.v[p]).replace('.',',')):''}" placeholder="${last?fmt(last.v,P[p].d):''}"></div>` }
   h+=`</div><div class="f" style="margin-top:8px"><label>Note (kit usato, osservazioni…)</label><textarea name="note">${esc(t.note)}</textarea></div>
     ${editTest?'':`<label class="small" style="display:block;margin-top:8px"><input type="checkbox" name="dia" style="width:auto;margin-right:6px">Aggiungi una voce al diario</label><div class="f" style="margin-top:6px"><label>Testo per il diario (facolt.)</label><input name="dnote" placeholder="es. Test fatti: nutrienti e ammoniaca"></div>`}
-    <div class="row" style="margin-top:10px"><button class="btn" type="submit">Salva test</button>${editTest?'<button class="btn sec" type="button" id="cancelEdit">Annulla</button>':''}</div>
+    <div class="row" style="margin-top:10px"><button class="btn" type="submit">Salva test</button>${editTest?'<button class="btn sec" type="button" id="cancelEdit">Annulla</button>':`<button class="btn sec ${Object.keys(t.v||{}).length||(t.note||'')?'':'hide'}" type="button" id="testClear">Annulla</button>`}</div>
     <div class="small mut" style="margin-top:6px">Compila solo i parametri misurati. Il segnaposto mostra l'ultimo valore.</div></form></div>`;
   return h;
 }
@@ -3381,6 +3383,8 @@ function bind(){
   const ce=document.getElementById('cancelEdit'); if(ce) ce.onclick=()=>{ editTest=null; go('param-storico') };
 
   const fT=document.getElementById('fTest');
+  const tc=document.getElementById('testClear'); if(fT&&tc){ const chk=()=>tc.classList.toggle('hide',!Object.keys(P).some(q=>(fT.elements[q]?.value||'').trim())&&!(fT.elements.note?.value||'').trim()); fT.addEventListener('input',chk);
+    tc.onclick=()=>{ testPrefill=null; testKits=null; render(); toast(L('Campi svuotati','Fields cleared')) } }
   if(fT) fT.onsubmit=async e=>{ e.preventDefault(); const o=formVals(fT); const v={};
     for(const p of Object.keys(P)){ const n=num(o[p]); if(n!=null) v[p]=n }
     if(!Object.keys(v).length){ toast('Inserisci almeno un valore'); return }
