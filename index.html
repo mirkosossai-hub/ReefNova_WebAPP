@@ -1728,7 +1728,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.23.1';
+const APP_VERSION='1.23.2';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2590,7 +2590,7 @@ function greetStatus(){
 }
 function homeGreet(){ const n=userName(); return `<div style="margin:2px 4px 12px"><div style="font-size:20px;font-weight:700">${greetWord()}${n?' <span>'+esc(n)+'</span>':''}</div><div class="small" style="margin-top:3px">${greetStatus()}</div></div>` }
 /* ---------- Home personalizzabile (ogni vasca la sua) ---------- */
-const HOME_BLOCKS=[['greet','👋','Saluto e situazione','buongiorno con il tuo nome e cosa c\'è da guardare'],['photo','📷','Foto della vasca'],['start','🌱','Avvio / maturazione','compare solo durante l\'avvio'],['report','📋','Report settimanale AI','commento automatico dell\'assistente AI (Pro): non è il Report PDF'],['todo','✅','Da fare','compare solo quando c\'è qualcosa in scadenza'],['values','🧪','Ultimi valori'],['dosing','💧','Dosaggio della triade'],['trend','📈','Andamento','gli ultimi 30 giorni dei parametri che scegli'],['diary','📓','Diario recente','le ultime voci del diario'],['spend','💶','Spese','totali: questo mese, mese scorso, 3 mesi, anno, tutto']];
+const HOME_BLOCKS=[['greet','👋','Saluto e situazione','buongiorno con il tuo nome e cosa c\'è da guardare'],['photo','📷','Foto della vasca'],['start','🌱','Avvio / maturazione','compare solo durante l\'avvio'],['report','📋','Report settimanale AI','commento automatico dell\'assistente AI (Pro): non è il Report PDF'],['todo','✅','Da fare','compare solo quando c\'è qualcosa in scadenza'],['values','🧪','Ultimi valori'],['dosing','💧','Dosaggio della triade'],['trend','📈','Andamento','gli ultimi 30 giorni dei parametri che scegli'],['diary','📓','Diario recente','le ultime voci del diario'],['spend','💶','Spese','ultimi 6 mesi, categorie e totali']];
 function homeCfg(){ const h=S.settings.home||{}; return Object.assign({order:[],photo:null,trend:[],diaryN:5},h,{hide:Object.assign({trend:true,diary:true,spend:true},h.hide||{})}) }
 function homeOrder(){ const o=homeCfg().order.filter(id=>HOME_BLOCKS.some(b=>b[0]===id)); HOME_BLOCKS.forEach(([id],i)=>{ if(!o.includes(id)) o.splice(Math.min(i,o.length),0,id) }); return o } // i riquadri nuovi entrano nella loro posizione predefinita
 function homeHidden(id){ const c=homeCfg(); if(id==='photo') return !c.photo||!S.photos.some(p=>p.id===c.photo)||c.hide.photo; return !!c.hide[id] }
@@ -2760,12 +2760,23 @@ function homeDiary(){ const n=homeCfg().diaryN||5, E=[...S.events].sort((a,b)=>b
   let h=`<div class="card"><h2>📓 ${L('Diario recente','Recent diary')}</h2>`; if(!E.length) return h+`<div class="small mut">${L('Nessuna voce.','No entries.')}</div></div>`;
   h+=`<div class="list">${E.map(e=>`<div class="it"><div class="when">${fdate(e.ts,true)}</div><div class="body"><span class="tag">${lab[e.type]||e.type}</span> ${evDesc(e)}${e.note?`<div class="small" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(e.note)}</div>`:''}</div></div>`).join('')}</div>`;
   return h+`<div style="margin-top:8px"><button class="btn sm sec" data-go="diario">${L('Tutto il diario','Full diary')} ›</button></div></div>` }
-function homeSpend(){ const E=S.expenses||[], d=new Date(), Y=d.getFullYear(), M=d.getMonth();
-  const sum=(a,b)=>E.filter(e=>e.ts>=a&&e.ts<b).reduce((s,e)=>s+(num(e.amount)||0),0), t=(y,m)=>new Date(y,m,1).getTime();
-  const mn=x=>new Date(x).toLocaleDateString(LOC,{month:'long'});
-  const rows=[[mn(t(Y,M)),sum(t(Y,M),Infinity),1],[mn(t(Y,M-1)),sum(t(Y,M-1),t(Y,M))],[L('Ultimi 3 mesi','Last 3 months'),sum(t(Y,M-2),Infinity)],[L('Quest\'anno','This year'),sum(t(Y,0),Infinity)],[L('Totale','All time'),sum(-Infinity,Infinity)]];
-  return `<div class="card"><h2>💶 ${L('Spese','Spending')}</h2><div class="list">${rows.map(([l,v,big])=>`<div class="it" style="padding:6px 0"><div class="body" style="text-transform:capitalize">${l}</div><div style="${big?'font-size:20px;font-weight:700':''}">${euro(v)}</div></div>`).join('')}</div>
-    <div class="small mut" style="margin-top:4px">${L('Ultimi 3 mesi: dal 1° di','Last 3 months: from the 1st of')} ${mn(t(Y,M-2))}.</div><div style="margin-top:8px"><button class="btn sm sec" data-go="spese">${L('Vai alle spese','Go to spending')} ›</button></div></div>` }
+const EXP_COL={salt:'#5DCAA5',supp:'#7F77DD',live:'#1D9E75',gear:'#378ADD',test:'#EF9F27',food:'#D85A30',cons:'#D4537E',energy:'#FAC775',other:'#888780'};
+let hsSel=5;
+function homeSpend(){ const E=S.expenses||[], d=new Date(), Y=d.getFullYear(), M=d.getMonth(), t=(y,m)=>new Date(y,m,1).getTime();
+  const sum=(a,b)=>E.filter(e=>e.ts>=a&&e.ts<b).reduce((s,e)=>s+(num(e.amount)||0),0);
+  const mon=[0,1,2,3,4,5].map(i=>{ const a=t(Y,M-5+i), b=t(Y,M-4+i); return {a,b,v:sum(a,b),l:new Date(a).toLocaleDateString(LOC,{month:'short'}).replace('.','')} });
+  const sel=mon[Math.min(5,Math.max(0,hsSel))], mx=Math.max(...mon.map(m=>m.v),1);
+  const cats={}; for(const e of E) if(e.ts>=sel.a&&e.ts<sel.b){ const c=expCat(e.cat)[0]; cats[c]=(cats[c]||0)+(num(e.amount)||0) }
+  const CL=Object.entries(cats).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+  let h=`<div class="card"><h2>💶 ${L('Spese','Spending')}</h2><div class="small mut" style="text-transform:capitalize">${new Date(sel.a).toLocaleDateString(LOC,{month:'long',year:'numeric'})}</div><div class="big" style="font-size:28px">${euro(sel.v)}</div>
+    <div style="display:flex;align-items:flex-end;gap:8px;height:90px;margin:12px 0 4px">${mon.map((m,i)=>`<button type="button" onclick="hsSel=${i};render()" title="${euro(m.v)}" style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;background:none;border:none;padding:0;cursor:pointer">${m.v>0?`<span style="font-size:10px;color:var(--mut,#8aa7b6);margin-bottom:2px;text-align:center">${Math.round(m.v)}</span>`:''}<span style="display:block;height:${m.v>0?Math.max(4,Math.round(70*m.v/mx)):2}px;background:${m.v>0?(i===hsSel?'var(--acc)':'#2ec4d655'):'#1f4153'};border-radius:4px 4px 0 0;${i===hsSel?'outline:2px solid var(--acc);outline-offset:1px':''}"></span></button>`).join('')}</div>
+    <div style="display:flex;gap:8px">${mon.map((m,i)=>`<span class="small" style="flex:1;text-align:center;${i===hsSel?'color:var(--acc);font-weight:700':'opacity:.7'}">${m.l}</span>`).join('')}</div>`;
+  if(CL.length){ h+=`<div style="display:flex;height:10px;border-radius:5px;overflow:hidden;margin:14px 0 8px">${CL.map(([c,v])=>`<div style="width:${100*v/sel.v}%;background:${EXP_COL[c]||'#888780'}"></div>`).join('')}</div>
+    <div class="small" style="line-height:1.9">${CL.map(([c,v])=>{ const C=expCat(c); return `<div style="display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:3px;background:${EXP_COL[c]||'#888780'};flex:none"></span><span style="flex:1">${C[1]} ${C[2]}</span><b>${euro(v)}</b></div>` }).join('')}</div>` }
+  else h+=`<div class="small mut" style="margin-top:10px">${L('Nessuna spesa in questo mese.','No spending this month.')}</div>`;
+  h+=`<div class="row small" style="justify-content:space-between;margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><span>${L('3 mesi','3 months')} <b>${euro(sum(t(Y,M-2),Infinity))}</b></span><span>${L('Anno','Year')} <b>${euro(sum(t(Y,0),Infinity))}</b></span><span>${L('Totale','Total')} <b>${euro(sum(-Infinity,Infinity))}</b></span></div>
+    <div class="small mut" style="margin-top:4px">${L('Tocca una barra per vedere quel mese.','Tap a bar to see that month.')}</div><div style="margin-top:8px"><button class="btn sm sec" data-go="spese">${L('Vai alle spese','Go to spending')} ›</button></div></div>`;
+  return h }
 function balTxt(p,d){ // bilancio apporto-consumo
   if(d==null) return '<span class="mut">–</span>';
   const tol=p==='kh'?0.05:p==='ca'?0.5:1.5;
