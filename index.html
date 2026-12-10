@@ -1728,7 +1728,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.22.5';
+const APP_VERSION='1.22.6';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2796,6 +2796,8 @@ function kitById(id){ return KITS.find(k=>k.id===id)||null }
 function kitsFor(p){ return KITS.filter(k=>k.param===p&&k.steps&&k.steps.length) }
 function myKit(p){ const id=(S.settings.myKits||{})[p]; return kitById(id)?id:'' }
 let GT=null, gtTimer=null, gtWake=null, testKits=null;
+function kitIcon(k){ if(k.method==='checker') return '📟'; const t=gtInputKind(k); return t==='ml'?'💉':(t==='drops'||t==='factor')?'💧':'🎨' }
+function kitKind(k){ const i=kitIcon(k); return i==='📟'?L('checker elettronico','electronic checker'):i==='💉'?L('titolazione con siringa','syringe titration'):i==='💧'?L('titolazione a gocce','drop titration'):L('scala colori','colour card') }
 function gtVars(f){ return [...new Set((f||'').match(/[A-Za-z_][A-Za-z_0-9]*/g)||[])] }
 function gtEval(f,vars){ const ex=String(f).replace(/[A-Za-z_][A-Za-z_0-9]*/g,m=>vars[m]!=null&&isFinite(vars[m])?'('+vars[m]+')':'NaN'); if(!/^[0-9.+\-*/() NaN]*$/.test(ex)) return null; try{ const r=Function('return ('+ex+')')(); return isFinite(r)?r:null }catch(e){ return null } }
 function gtInterp(tb,x){ const t=[...tb].sort((a,b)=>a[0]-b[0]); if(t.length<2) return t.length?t[0][1]:null; let i=t.findIndex(p=>p[0]>=x); if(i<=0) i=1; if(i<0||i>=t.length) i=t.length-1; const [x0,y0]=t[i-1],[x1,y1]=t[i]; return y0+(y1-y0)*(x-x0)/(x1-x0) }
@@ -2831,15 +2833,15 @@ function gtRender(){ const g=document.getElementById('gt'); if(!g||!GT) return; 
   let h=`<div class="top"><div style="flex:1"><b>🧪 ${L('Test guidato','Guided test')}</b></div>${GT.pick?'':`<button class="btn sm sec" data-a="cancel">${L('Annulla test','Cancel test')}</button>`}<button class="btn sm sec" data-a="close" title="${L('Chiudi (la sessione resta)','Close (session is kept)')}">✕</button></div><div style="flex:1;overflow:auto;padding-bottom:16px">`;
   if(GT.pick){
     const my=S.settings.myKits||{};
-    h+=`<div class="card"><h2>${L('Cosa misuri oggi?','What are you testing today?')}</h2><div class="small mut" style="margin-bottom:8px">${L('Spunta i parametri e scegli il tuo kit: la scelta viene ricordata. Puoi sempre inserire i valori a mano nel Nuovo test.','Tick the parameters and choose your kit: your choice is remembered.')}</div>`;
+    h+=`<div class="card"><h2>${L('Cosa misuri oggi?','What are you testing today?')}</h2><div class="small mut" style="margin-bottom:8px">${L('Spunta i parametri e scegli il tuo kit: la scelta viene ricordata. 💉 siringa · 💧 gocce · 🎨 scala colori · 📟 checker. Puoi sempre inserire i valori a mano nel Nuovo test.','Tick the parameters and choose your kit: your choice is remembered.')}</div>`;
     for(const p of KIT_ORDER){ const ks=kitsFor(p); if(!ks.length) continue; const sel=GT.sel&&GT.sel[p]!=null?GT.sel[p]:false;
       h+=`<div class="row" style="align-items:center;flex-wrap:nowrap;margin-top:8px"><label style="min-width:110px;display:flex;align-items:center;gap:6px"><input type="checkbox" data-gp="${p}" ${sel?'checked':''} style="width:auto">${P[p].n}</label>
-        <select data-gk="${p}" style="flex:1"><option value="">${L('— scegli il kit —','— choose kit —')}</option>${ks.map(k=>`<option value="${k.id}" ${my[p]===k.id?'selected':''}>${esc(k.brand+' · '+k.product)}${k.status==='partial'?' (incerto)':''}</option>`).join('')}</select></div>` }
+        <select data-gk="${p}" style="flex:1"><option value="">${L('— scegli il kit —','— choose kit —')}</option>${ks.map(k=>`<option value="${k.id}" ${my[p]===k.id?'selected':''}>${kitIcon(k)} ${esc(k.brand+' · '+k.product)}${k.status==='partial'?' (incerto)':''}</option>`).join('')}</select></div>` }
     h+=`<button class="btn" data-a="go" style="width:100%;margin-top:14px">${L('Inizia','Start')}</button><div class="small mut" style="margin-top:8px">${L('L\'ordine è già quello giusto (es. nitriti prima dei nitrati). Durante le attese puoi passare a un altro test: i timer continuano.','Order is already correct. During waits you can switch test: timers keep running.')}</div></div>`;
     g.innerHTML=h+'</div>'; return }
   const L2=GT.list, t=L2[GT.cur], k=t.kit, n=k.steps.length;
   h+=`<div class="chips" style="margin-bottom:8px">${L2.map((x,i)=>{ const st=x.done?'✓ '+fmt(x.val,P[x.kit.param].d):x.tEnd&&x.tEnd>now?'⏱ <span data-gtt="'+i+'">'+gtFmtT((x.tEnd-now)/1000)+'</span>':x.tEnd&&x.rang&&!x.done?'🔔':(x.i>=n?'✍':(x.i+1)+'/'+n); return `<button class="chip ${i===GT.cur?'on':''}" data-gc="${i}">${P[x.kit.param].n} · ${st}</button>` }).join('')}</div>`;
-  h+=`<div class="card"><div style="float:right"><button class="btn sm sec" data-a="drop" style="padding:4px 10px">${L('Scarta test','Discard test')}</button></div><div class="small mut">${esc(k.brand)} · ${esc(k.product)}${k.status==='partial'?` · <span style="color:var(--warn,#f0b429)">${L('procedura incerta','uncertain procedure')}</span>`:''}</div>${k.endpoint?`<div class="small" style="margin-top:2px">${L('Viraggio','Endpoint')}: <b>${esc(k.endpoint)}</b></div>`:''}`;
+  h+=`<div class="card"><div style="float:right"><button class="btn sm sec" data-a="drop" style="padding:4px 10px">${L('Scarta test','Discard test')}</button></div><div class="small mut"><span title="${kitKind(k)}">${kitIcon(k)}</span> ${esc(k.brand)} · ${esc(k.product)} · ${kitKind(k)}${k.status==='partial'?` · <span style="color:var(--warn,#f0b429)">${L('procedura incerta','uncertain procedure')}</span>`:''}</div>${k.endpoint?`<div class="small" style="margin-top:2px">${L('Viraggio','Endpoint')}: <b>${esc(k.endpoint)}</b></div>`:''}`;
   if(t.i<n){ const s=k.steps[t.i];
     h+=`<div class="small mut" style="margin-top:12px">${L('Passo','Step')} ${t.i+1} ${L('di','of')} ${n}</div><div style="font-size:21px;line-height:1.35;margin:6px 0 14px">${esc(LANG==='en'&&s.en?s.en:s.t)}</div>`;
     if(s.wait_s){ const run=t.tStep===t.i&&t.tEnd&&t.tEnd>now, fin=t.tStep===t.i&&t.tEnd&&t.tEnd<=now;
