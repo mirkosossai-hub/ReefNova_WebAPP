@@ -1728,7 +1728,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.22.6';
+const APP_VERSION='1.23.0';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2555,7 +2555,7 @@ function render(){
   app.innerHTML=h;
   bind();
   if(view==='param'&&sub==='grafici') drawCharts();
-  if(view==='home'){ drawSpark(); drawStart() }
+  if(view==='home'){ drawSpark(); drawStart(); drawTrend() }
   if(view==='osmosi') drawTds();
   clearTimeout(render._w); render._w=setTimeout(widgetPush,1500);
 }
@@ -2590,8 +2590,8 @@ function greetStatus(){
 }
 function homeGreet(){ const n=userName(); return `<div style="margin:2px 4px 12px"><div style="font-size:20px;font-weight:700">${greetWord()}${n?' <span>'+esc(n)+'</span>':''}</div><div class="small" style="margin-top:3px">${greetStatus()}</div></div>` }
 /* ---------- Home personalizzabile (ogni vasca la sua) ---------- */
-const HOME_BLOCKS=[['greet','👋','Saluto e situazione','buongiorno con il tuo nome e cosa c\'è da guardare'],['photo','📷','Foto della vasca'],['start','🌱','Avvio / maturazione','compare solo durante l\'avvio'],['report','📋','Report settimanale AI','commento automatico dell\'assistente AI (Pro): non è il Report PDF'],['todo','✅','Da fare','compare solo quando c\'è qualcosa in scadenza'],['values','🧪','Ultimi valori'],['dosing','💧','Dosaggio della triade']];
-function homeCfg(){ return Object.assign({order:[],hide:{},photo:null},S.settings.home||{}) }
+const HOME_BLOCKS=[['greet','👋','Saluto e situazione','buongiorno con il tuo nome e cosa c\'è da guardare'],['photo','📷','Foto della vasca'],['start','🌱','Avvio / maturazione','compare solo durante l\'avvio'],['report','📋','Report settimanale AI','commento automatico dell\'assistente AI (Pro): non è il Report PDF'],['todo','✅','Da fare','compare solo quando c\'è qualcosa in scadenza'],['values','🧪','Ultimi valori'],['dosing','💧','Dosaggio della triade'],['trend','📈','Andamento','gli ultimi 30 giorni dei parametri che scegli qui sotto'],['diary','📓','Diario recente','le ultime voci del diario'],['spend','💶','Spese del mese','totale del mese e confronto con il mese scorso']];
+function homeCfg(){ const h=S.settings.home||{}; return Object.assign({order:[],photo:null,trend:[],diaryN:5},h,{hide:Object.assign({trend:true,diary:true,spend:true},h.hide||{})}) }
 function homeOrder(){ const o=homeCfg().order.filter(id=>HOME_BLOCKS.some(b=>b[0]===id)); HOME_BLOCKS.forEach(([id],i)=>{ if(!o.includes(id)) o.splice(Math.min(i,o.length),0,id) }); return o } // i riquadri nuovi entrano nella loro posizione predefinita
 function homeHidden(id){ const c=homeCfg(); if(id==='photo') return !c.photo||!S.photos.some(p=>p.id===c.photo)||c.hide.photo; return !!c.hide[id] }
 async function homeSave(ch){ S.settings.home=Object.assign(homeCfg(),ch); await saveSettings(); render() }
@@ -2659,7 +2659,10 @@ function vHomeCfg(){
   else{ h+=`<div class="small mut" style="margin-bottom:8px">Tocca la foto da mostrare in cima alla Home.</div><div class="grid" style="grid-template-columns:repeat(3,1fr)">`;
     for(const p of [...S.photos].sort((a,b)=>b.ts-a.ts)) h+=`<button type="button" data-hph="${p.id}" style="padding:0;border:3px solid ${c.photo===p.id?'var(--acc)':'transparent'};border-radius:10px;overflow:hidden;background:none;aspect-ratio:1"><img src="${p.thumb}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></button>`;
     h+=`</div>${c.photo?`<div class="row" style="margin-top:10px"><button class="btn sm" id="hCrop">✂ ${homeCrop(c.photo)?'Modifica ritaglio':'Ritaglia per la Home'}</button><button class="btn sm sec" data-hph="">Nessuna foto</button></div><div class="small mut" style="margin-top:6px">Il ritaglio vale solo per la Home: la foto nella galleria resta intera.</div>`:''}`; }
-  h+=`</div><div class="card"><div class="small">I parametri di <b>Ultimi valori</b> si scelgono in <a href="#impostazioni">Impostazioni</a>, con la spunta accanto a ogni parametro, nella sezione dei range.</div></div>`;
+  const tr=c.trend||[], avail=Object.keys(P).filter(q=>testsWith(q).length||tr.includes(q));
+  h+=`</div><div class="card"><h2>📈 ${L('Andamento','Trend')}</h2><div class="small mut" style="margin-bottom:8px">${L('Scegli fino a 4 parametri da vedere nel riquadro Andamento.','Choose up to 4 parameters for the Trend box.')}</div>${avail.length?`<div class="chips">${avail.map(q=>`<button class="chip ${tr.includes(q)?'on':''}" data-htr="${q}">${P[q].n}</button>`).join('')}</div>`:`<div class="small">${L('Inserisci prima qualche test.','Enter some tests first.')}</div>`}</div>
+  <div class="card"><h2>📓 ${L('Diario recente','Recent diary')}</h2><div class="small mut" style="margin-bottom:8px">${L('Quante voci mostrare','How many entries to show')}</div><div class="chips">${[3,5,10].map(n=>`<button class="chip ${(c.diaryN||5)===n?'on':''}" data-hdn="${n}">${n}</button>`).join('')}</div></div>`;
+  h+=`<div class="card"><div class="small">I parametri di <b>Ultimi valori</b> si scelgono in <a href="#impostazioni">Impostazioni</a>, con la spunta accanto a ogni parametro, nella sezione dei range.</div></div>`;
   return h;
 }
 function bindHomeCfg(){
@@ -2667,6 +2670,8 @@ function bindHomeCfg(){
   document.querySelectorAll('[data-hmv]').forEach(x=>x.onclick=()=>{ const o=homeOrder(), i=o.indexOf(x.dataset.hmv), j=i+(+x.dataset.d); if(j<0||j>=o.length) return; [o[i],o[j]]=[o[j],o[i]]; homeSave({order:o}) });
   document.querySelectorAll('[data-hph]').forEach(x=>x.onclick=()=>{ const id=x.dataset.hph||null; const c=homeCfg(); homeSave({photo:id,crop:c.crop&&c.crop.pid===id?c.crop:null,hide:Object.assign({},c.hide,{photo:false})}); toast(id?'Foto impostata nella Home':'Foto tolta dalla Home') });
   const hc=document.getElementById('hCrop'); if(hc) hc.onclick=openCrop;
+  document.querySelectorAll('[data-htr]').forEach(x=>x.onclick=()=>{ const c=homeCfg(); let t=[...(c.trend||[])]; const q=x.dataset.htr; if(t.includes(q)) t=t.filter(y=>y!==q); else { if(t.length>=4){ toast(L('Massimo 4 parametri','Up to 4 parameters')); return } t.push(q) } homeSave({trend:t,hide:Object.assign({},c.hide,{trend:!t.length})}) });
+  document.querySelectorAll('[data-hdn]').forEach(x=>x.onclick=()=>homeSave({diaryN:+x.dataset.hdn}));
   homePhotoLoad();
 }
 function vHome(){
@@ -2731,12 +2736,36 @@ function vHome(){
   if(dmode()==='balling'&&(!effPerMl('mg')||!effPerMl('ca')||!effPerMl('kh'))) bd+=`<hr><div class="small mut">Imposta la concentrazione delle soluzioni in <a href="#" data-go="impostazioni" style="color:var(--acc)">Impostazioni</a> per calcolare consumi e dosi.</div>`;
   bd+=`<div class="small mut" style="margin-top:8px">Consumo = media pesata degli ultimi 30 gg tra test consecutivi, al netto di dosi e cambi d'acqua.</div>${isPro()?'<button class="btn sm" style="margin-top:10px" data-aiask="Analizza il mio dosaggio e i consumi della triade: sto dosando correttamente? Cosa dovrei cambiare?">✨ Chiedi all\'assistente</button>':''}</div>`;
   }
-  B.dosing=bd; B.photo=homePhoto(); B.greet=homeGreet();
+  B.dosing=bd; B.photo=homePhoto(); B.greet=homeGreet(); B.trend=homeTrend(); B.diary=homeDiary(); B.spend=homeSpend();
   for(const id of homeOrder()) if(!homeHidden(id)) h+=B[id]||'';
   h+=`<div style="text-align:center;margin:4px 0 14px"><button class="btn sm sec" data-go="homecfg">⚙ Personalizza la Home</button></div>`;
   return h;
 }
 
+function homeTrend(){ const ps=homeCfg().trend.filter(q=>P[q]);
+  if(!ps.length) return `<div class="card"><h2>📈 ${L('Andamento','Trend')}</h2><div class="small mut">${L('Scegli quali parametri vedere.','Choose which parameters to show.')}</div><button class="btn sm sec" data-go="homecfg" style="margin-top:8px">⚙ ${L('Personalizza la Home','Customize Home')}</button></div>`;
+  return `<div class="card"><h2>📈 ${L('Andamento','Trend')} <span class="tag">30 ${L('giorni','days')}</span></h2>${ps.map(q=>{ const l=lastVal(q); return `<div style="margin-top:8px"><div class="row small" style="justify-content:space-between"><b>${P[q].n}</b><span>${l?fmt(l.v,P[q].d)+' '+P[q].u:'–'}</span></div><canvas id="tr_${q}" height="70"></canvas></div>` }).join('')}</div>` }
+function drawTrend(){ if(!window.Chart) return; const from=Date.now()-30*DAY, to=Date.now();
+  for(const q of homeCfg().trend){ const el=document.getElementById('tr_'+q); if(!el) continue; const T=testsWith(q).filter(t=>t.ts>=from);
+    if(!T.length){ el.outerHTML=`<div class="small mut">${L('Nessun test negli ultimi 30 giorni.','No tests in the last 30 days.')}</div>`; continue }
+    chartDefaults(); const [lo,hi]=tgt(q);
+    charts['tr_'+q]=new Chart(el,{type:'line',data:{datasets:[{data:T.map(t=>({x:t.ts,y:num(t.v[q])})),borderColor:'#2ec4d6',backgroundColor:'#2ec4d6',pointRadius:2.5,tension:.25,borderWidth:2},
+      {data:[{x:from,y:lo},{x:to,y:lo}],borderColor:'#3fcf8e66',borderDash:[5,4],pointRadius:0,borderWidth:1},{data:[{x:from,y:hi},{x:to,y:hi}],borderColor:'#3fcf8e66',borderDash:[5,4],pointRadius:0,borderWidth:1,fill:'-1',backgroundColor:'rgba(63,207,142,.07)'}]},
+      options:{animation:false,plugins:{legend:{display:false}},scales:{x:xTime(from,to),y:{...AX,ticks:{...AX.ticks,maxTicksLimit:3}}}}}) } }
+function evDesc(e){ let d=''; if(e.type==='wc') d=`${fmt(num(e.liters),1)} L`; if(e.type==='tds') d=`<b>${fmt(num(e.tds),1)} ppm</b>`;
+  if(e.type==='dose') d= e.kind==='aio' ? `All In One ${fmt(num(e.aio),1)} ml` : TRI.filter(q=>num(e[q])).map(q=>`${P[q].n} ${fmt(num(e[q]),1)} ml`).join(' · '); return d }
+function homeDiary(){ const n=homeCfg().diaryN||5, E=[...S.events].sort((a,b)=>b.ts-a.ts).slice(0,n);
+  const lab=Object.assign({wc:"Cambio d'acqua",dose:'Dose manuale',maint:'Manutenzione',live:'Inserimento',note:'Nota'},RO_TYPES);
+  let h=`<div class="card"><h2>📓 ${L('Diario recente','Recent diary')}</h2>`; if(!E.length) return h+`<div class="small mut">${L('Nessuna voce.','No entries.')}</div></div>`;
+  h+=`<div class="list">${E.map(e=>`<div class="it"><div class="when">${fdate(e.ts,true)}</div><div class="body"><span class="tag">${lab[e.type]||e.type}</span> ${evDesc(e)}${e.note?`<div class="small" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(e.note)}</div>`:''}</div></div>`).join('')}</div>`;
+  return h+`<div style="margin-top:8px"><button class="btn sm sec" data-go="diario">${L('Tutto il diario','Full diary')} ›</button></div></div>` }
+function homeSpend(){ const E=S.expenses||[], d=new Date(), m0=new Date(d.getFullYear(),d.getMonth(),1).getTime(), p0=new Date(d.getFullYear(),d.getMonth()-1,1).getTime();
+  const sum=(a,b)=>E.filter(e=>e.ts>=a&&e.ts<b).reduce((s,e)=>s+(num(e.amount)||0),0); const cur=sum(m0,Infinity), prev=sum(p0,m0);
+  const pd=new Date(d.getFullYear(),d.getMonth()-1,Math.min(d.getDate(),new Date(d.getFullYear(),d.getMonth(),0).getDate())+1).getTime(), prevSame=sum(p0,pd);
+  const mn=t=>new Date(t).toLocaleDateString(LOC,{month:'long'}); const diff=cur-prevSame;
+  return `<div class="card"><h2>💶 ${L('Spese del mese','Spending this month')}</h2><div class="row" style="align-items:flex-end;gap:18px"><div><div class="small mut">${mn(m0)}</div><div class="big" style="font-size:26px">${euro(cur)}</div></div><div><div class="small mut">${mn(p0)}</div><div style="font-size:18px">${euro(prev)}</div></div></div>
+    <div class="small" style="margin-top:6px">${prevSame||cur?`${L('Rispetto allo stesso giorno del mese scorso','Compared with the same day last month')} (${euro(prevSame)}): <b style="color:${diff>0?'var(--warn)':'var(--ok)'}">${diff>0?'+':''}${euro(diff)}</b>`:L('Nessuna spesa in questi due mesi.','No spending in these two months.')}</div>
+    <div style="margin-top:8px"><button class="btn sm sec" data-go="spese">${L('Vai alle spese','Go to spending')} ›</button></div></div>` }
 function balTxt(p,d){ // bilancio apporto-consumo
   if(d==null) return '<span class="mut">–</span>';
   const tol=p==='kh'?0.05:p==='ca'?0.5:1.5;
@@ -3304,9 +3333,9 @@ function vMenu(){
 }
 let evPreset=null;
 // collegamenti rapidi del pulsante +: l'utente sceglie quali vedere
-const QA_ALL=[['test','🧪','Test'],['dose','💧','Dose'],['wc','🔄','Cambio acqua'],['feed','🍤','Pasto'],['tds','🚰','TDS'],['photo','📷','Foto'],['shot','📸',L('Scatta e confronta','Shoot & compare')],['lv','🐠','Animale'],['maint','🔧','Manutenz.'],['exp','💶','Spesa'],['stock','📦',L('Scorta','Stock')],['gear','⚙️',L('Attrezzatura','Equipment')],['note','📝','Nota'],['icp','🔬','ICP',1],['ai','🤖',L('Chiedi all\'AI','Ask the AI'),1],['rec','🔍',L('Riconosci specie','Identify species'),1]];
-const QA_DEF=['test','dose','wc','feed','tds','photo','lv','maint','exp','note','icp'];
-function qaSel(){ try{ const a=JSON.parse(lsGet('reeflog.qa')||'null'); if(Array.isArray(a)) return a }catch(e){} return QA_DEF }
+const QA_ALL=[['test','🧪','Test'],['gtest','🧭',L('Test guidato','Guided test')],['dose','💧','Dose'],['wc','🔄','Cambio acqua'],['feed','🍤','Pasto'],['tds','🚰','TDS'],['photo','📷','Foto'],['shot','📸',L('Scatta e confronta','Shoot & compare')],['lv','🐠','Animale'],['maint','🔧','Manutenz.'],['exp','💶','Spesa'],['stock','📦',L('Scorta','Stock')],['gear','⚙️',L('Attrezzatura','Equipment')],['note','📝','Nota'],['icp','🔬','ICP',1],['ai','🤖',L('Chiedi all\'AI','Ask the AI'),1],['rec','🔍',L('Riconosci specie','Identify species'),1]];
+const QA_DEF=['test','gtest','dose','wc','feed','tds','photo','lv','maint','exp','note','icp'];
+function qaSel(){ try{ const a=JSON.parse(lsGet('reeflog.qa')||'null'); if(Array.isArray(a)){ if(!a.includes('gtest')&&!lsGet('reeflog.qa.gt')){ const i=a.indexOf('test'); a.splice(i<0?0:i+1,0,'gtest'); lsSet('reeflog.qa',JSON.stringify(a)); lsSet('reeflog.qa.gt','1') } return a } }catch(e){} return QA_DEF }
 let qaEdit=false;
 function openSheet(){
   const el=document.getElementById('sheet'), sel=qaSel(), avail=QA_ALL.filter(x=>!x[3]||isPro());
@@ -3324,6 +3353,7 @@ function openSheet(){
     if(qaEdit){ const cur=qaSel(), nx=cur.includes(k)?cur.filter(x=>x!==k):QA_ALL.map(x=>x[0]).filter(x=>cur.includes(x)||x===k); lsSet('reeflog.qa',JSON.stringify(nx)); openSheet(); return }
     closeSheet();
     if(k==='test') go('param-nuovo');
+    else if(k==='gtest'){ go('param-nuovo'); setTimeout(()=>{ const gb=document.getElementById('gtBtn'); if(gb) gb.click(); else gtStart() },50) }
     else if(k==='dose') go('dosi');
     else if(k==='wc'){ const t=S.tasks.find(x=>x.wc); if(t){ go('manut'); setTimeout(()=>{ doneOpen=t.id; render(); document.getElementById('fDone')?.scrollIntoView({block:'center'}) },60) } else { evPreset='wc'; go('diario') } }
     else if(k==='tds'){ go('osmosi'); setTimeout(()=>document.querySelector('#fTds input')?.focus(),80) }
