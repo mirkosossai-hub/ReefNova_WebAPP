@@ -1277,13 +1277,13 @@ function chartEvents(from,to){
   if(!chartEvOn()) return [];
   const out=[], inR=ts=>ts>=from&&ts<=to;
   for(const e of S.events){ if(!inR(e.ts)) continue;
-    if(e.type==='wc') out.push({ts:e.ts,r:'all',i:'💧',c:'#2ec4d6',t:`Cambio acqua ${fmt(num(e.liters)||0,1)} L${e.note?' · '+e.note:''}`});
-    else if(e.type==='live') out.push({ts:e.ts,r:'nut',i:'🐠',c:'#f59e0b',t:e.note||'Inserimento in vasca'});
-    else if(e.type==='dose') out.push({ts:e.ts,r:'tri',i:'💉',c:'#f472b6',t:'Dose manuale'+(e.note?' · '+e.note:'')});
+    if(e.type==='wc') out.push({ts:e.ts,r:'all',i:'💧',s:L('cambio','change'),c:'#2ec4d6',t:`Cambio acqua ${fmt(num(e.liters)||0,1)} L${e.note?' · '+e.note:''}`});
+    else if(e.type==='live') out.push({ts:e.ts,r:'nut',i:'🐠',s:L('inserim.','added'),c:'#f59e0b',t:e.note||'Inserimento in vasca'});
+    else if(e.type==='dose') out.push({ts:e.ts,r:'tri',i:'💉',s:L('dose','dose'),c:'#f472b6',t:'Dose manuale'+(e.note?' · '+e.note:'')});
   }
   for(const x of S.livestock||[]) if((x.status||'alive')!=='alive'&&num(x.endTs)&&inR(x.endTs)) out.push({ts:x.endTs,r:'nut',i:x.status==='dead'?'🥀':'↗️',c:x.status==='dead'?'#ef5d5d':'#8aa7b6',t:`${x.status==='dead'?L('Perso','Lost'):L('Ceduto','Given away')}: ${x.name}${num(x.qty)>1?' ×'+x.qty:''}`});
-  if(lsGet('reeflog.chartFeed')==='1') for(const f of (S.feeds||[])) if(inR(f.ts)) out.push({ts:f.ts,r:'nut',i:'🍤',c:'#fb923c',t:`Pasto: ${f.food}${num(f.qty)?' '+fmt(num(f.qty),1)+' '+(f.unit||''):''} (${(FEED_WHO[f.who]||FEED_WHO.fish)[1].toLowerCase()})`});
-  const D=[...S.doses].sort(byTs); D.forEach((d,k)=>{ if(!inR(d.ts)) return; const p=D[k-1]; out.push({ts:d.ts,r:'tri',i:'🧪',c:'#a78bfa',t:`Dosaggio: ${p?doseTxt(p)+' → ':''}${doseTxt(d)}${d.note?' · '+d.note:''}`}) });
+  if(lsGet('reeflog.chartFeed')==='1') for(const f of (S.feeds||[])) if(inR(f.ts)) out.push({ts:f.ts,r:'nut',i:'🍤',s:L('pasto','meal'),c:'#fb923c',t:`Pasto: ${f.food}${num(f.qty)?' '+fmt(num(f.qty),1)+' '+(f.unit||''):''} (${(FEED_WHO[f.who]||FEED_WHO.fish)[1].toLowerCase()})`});
+  const D=[...S.doses].sort(byTs); D.forEach((d,k)=>{ if(!inR(d.ts)) return; const p=D[k-1]; out.push({ts:d.ts,r:'tri',i:'🧪',s:L('dosaggio','dosing'),c:'#a78bfa',t:`Dosaggio: ${p?doseTxt(p)+' → ':''}${doseTxt(d)}${d.note?' · '+d.note:''}`}) });
   return out.sort(byTs);
 }
 // a quali parametri si riferisce ogni tipo di evento
@@ -1291,8 +1291,10 @@ const EV_NUT=['no3','po4','no2','nh4'], EV_TRI=['kh','ca','mg'];
 function evFor(L,p){ return L.filter(m=>m.r==='all'||(m.r==='nut'&&EV_NUT.includes(p))||(m.r==='tri'&&EV_TRI.includes(p))).map(m=>Object.assign({},m)) }
 function evPlugin(L){ return {id:'evmarks',afterDatasetsDraw(ch){ if(!L.length) return; const {ctx,chartArea:a,scales:{x}}=ch; ctx.save(); ctx.font='14px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='bottom'; const placed=[]; const top=a.top-2;
   for(const m of L){ const px=x.getPixelForValue(m.ts); m._x=null; if(px<a.left-1||px>a.right+1) continue;
-    ctx.strokeStyle=m.c+'77'; ctx.lineWidth=1; ctx.setLineDash([3,3]); ctx.beginPath(); ctx.moveTo(px,a.top); ctx.lineTo(px,a.bottom); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle=m.c+'55'; ctx.lineWidth=1; ctx.setLineDash([2,4]); ctx.beginPath(); ctx.moveTo(px,a.top); ctx.lineTo(px,a.bottom); ctx.stroke(); ctx.setLineDash([]);
     let lv=0; while(placed.some(q=>q.l===lv&&Math.abs(q.x-px)<17)) lv++; placed.push({x:px,l:lv}); m._x=px; m._y=top-lv*17; ctx.fillText(m.i,px,m._y) }
+  ctx.font='10px sans-serif'; ctx.textAlign='left'; ctx.fillStyle='#8aa7b6';
+  for(const m of L){ if(m._x==null||!m.s) continue; const nx=L.filter(q=>q!==m&&q._x!=null&&q._y===m._y&&q._x>m._x).reduce((a,q)=>Math.min(a,q._x),Infinity); if(nx-m._x>m.s.length*6+20&&m._x+m.s.length*6+12<a.right+20) ctx.fillText(m.s,m._x+9,m._y-2) }
   ctx.restore() }} }
 function evClick(L){ return (evt)=>{ let best=null,bd=1e9; for(const m of L){ if(m._x==null) continue; const d=Math.hypot(m._x-evt.x,(m._y-8)-evt.y); if(d<bd){ bd=d; best=m } } if(best&&bd<24) toast(`${best.i} ${fdate(best.ts,true)} · ${best.t}`) } }
 /* ---------- Spese ---------- */
@@ -1728,7 +1730,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.23.2';
+const APP_VERSION='1.24.0';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2745,14 +2747,15 @@ function vHome(){
 
 function homeTrend(){ const ps=homeCfg().trend.filter(q=>P[q]);
   if(!ps.length) return `<div class="card"><h2>📈 ${L('Andamento','Trend')}</h2><div class="small mut">${L('Scegli quali parametri vedere.','Choose which parameters to show.')}</div><button class="btn sm sec" data-go="homecfg" style="margin-top:8px">⚙ ${L('Personalizza la Home','Customize Home')}</button></div>`;
-  return `<div class="card"><h2>📈 ${L('Andamento','Trend')} <span class="tag">30 ${L('giorni','days')}</span></h2>${ps.map(q=>{ const l=lastVal(q); return `<div style="margin-top:8px"><div class="row small" style="justify-content:space-between"><b>${P[q].n}</b><span>${l?fmt(l.v,P[q].d)+' '+P[q].u:'–'}</span></div><canvas id="tr_${q}" height="70"></canvas></div>` }).join('')}</div>` }
+  return `<div class="card"><h2>📈 ${L('Andamento','Trend')} <span class="tag">30 ${L('giorni','days')}</span></h2>${ps.map(q=>{ const l=lastVal(q); return `<div style="margin-top:8px"><div class="row small" style="justify-content:space-between"><b>${P[q].n}</b><span style="font-weight:700;color:${l?ST_COL[ptState(num(l.v),...tgt(q))]:'inherit'}">${l?fmt(l.v,P[q].d)+' '+P[q].u:'–'}</span></div><canvas id="tr_${q}" height="70"></canvas></div>` }).join('')}</div>` }
 function drawTrend(){ if(!window.Chart) return; const from=Date.now()-30*DAY, to=Date.now();
   for(const q of homeCfg().trend){ const el=document.getElementById('tr_'+q); if(!el) continue; const T=testsWith(q).filter(t=>t.ts>=from);
     if(!T.length){ el.outerHTML=`<div class="small mut">${L('Nessun test negli ultimi 30 giorni.','No tests in the last 30 days.')}</div>`; continue }
     chartDefaults(); const [lo,hi]=tgt(q);
-    charts['tr_'+q]=new Chart(el,{type:'line',data:{datasets:[{data:T.map(t=>({x:t.ts,y:num(t.v[q])})),borderColor:'#2ec4d6',backgroundColor:'#2ec4d6',pointRadius:2.5,tension:.25,borderWidth:2},
-      {data:[{x:from,y:lo},{x:to,y:lo}],borderColor:'#3fcf8e66',borderDash:[5,4],pointRadius:0,borderWidth:1},{data:[{x:from,y:hi},{x:to,y:hi}],borderColor:'#3fcf8e66',borderDash:[5,4],pointRadius:0,borderWidth:1,fill:'-1',backgroundColor:'rgba(63,207,142,.07)'}]},
-      options:{animation:false,plugins:{legend:{display:false}},scales:{x:xTime(from,to),y:{...AX,ticks:{...AX.ticks,maxTicksLimit:3}}}}}) } }
+    const pts=T.map(t=>({x:t.ts,y:num(t.v[q]),k:kitName(t,q),s:ptState(num(t.v[q]),lo,hi)}));
+    charts['tr_'+q]=new Chart(el,{type:'line',data:{datasets:[{data:pts,borderColor:'#2ec4d6',backgroundColor:'rgba(46,196,214,.12)',fill:'origin',cubicInterpolationMode:'monotone',borderWidth:2,pointRadius:3.5,pointBackgroundColor:pts.map(x=>ST_COL[x.s]),pointBorderColor:'#0b1e29',pointBorderWidth:1},
+      {data:[{x:from,y:lo},{x:to,y:lo}],borderColor:'#3fcf8e55',borderDash:[5,4],pointRadius:0,borderWidth:1},{data:[{x:from,y:hi},{x:to,y:hi}],borderColor:'#3fcf8e55',borderDash:[5,4],pointRadius:0,borderWidth:1}]},plugins:[zonePlugin(lo,hi)],
+      options:{animation:false,interaction:{mode:'nearest',intersect:false,axis:'x'},plugins:{legend:{display:false},tooltip:{filter:i=>i.datasetIndex===0,displayColors:false,callbacks:{title:i=>fdate(i[0].parsed.x,true),label:i=>`${fmt(i.parsed.y,P[q].d)} ${P[q].u||''}`,afterLabel:i=>i.raw.k||''}}},scales:{x:xTime(from,to),y:{...AX,suggestedMin:Math.min(lo,...pts.map(x=>x.y)),ticks:{...AX.ticks,maxTicksLimit:3,callback:v=>fmt(v,P[q].d)}}}}}) } }
 function evDesc(e){ let d=''; if(e.type==='wc') d=`${fmt(num(e.liters),1)} L`; if(e.type==='tds') d=`<b>${fmt(num(e.tds),1)} ppm</b>`;
   if(e.type==='dose') d= e.kind==='aio' ? `All In One ${fmt(num(e.aio),1)} ml` : TRI.filter(q=>num(e[q])).map(q=>`${P[q].n} ${fmt(num(e[q]),1)} ml`).join(' · '); return d }
 function homeDiary(){ const n=homeCfg().diaryN||5, E=[...S.events].sort((a,b)=>b.ts-a.ts).slice(0,n);
@@ -3038,7 +3041,9 @@ function vGraf(){
   const ps=shownParams();
   if(!ps.length) h+=`<div class="card mut">Nessun parametro selezionato: spuntali in Impostazioni → Range obiettivo.</div>`;
   for(const p of ps){ const n=testsWith(p).length;
-    h+=`<div class="card" id="g_${p}"><h2>${P[p].n} ${P[p].u?'('+P[p].u+')':''} <span class="tag">${n} test</span></h2>${n?`<canvas id="cv_${p}" height="150"></canvas>`:'<p class="mut small">Nessun test registrato per questo parametro.</p>'}</div>`;
+    const st=paramStats(p,rangeFrom()), [lo,hi]=tgt(p), ss=st?ptState(st.last,lo,hi):'ok';
+    h+=`<div class="card" id="g_${p}"><h2>${P[p].n} ${P[p].u?'('+P[p].u+')':''} <span class="tag">${st?st.n:0} test</span></h2>${st?`<div class="row" style="align-items:baseline;gap:10px;margin:-2px 0 2px"><span style="font-size:26px;font-weight:700;color:${ST_COL[ss]}">${fmt(st.last,P[p].d)}</span>${st.delta!=null?`<span class="small" style="color:${st.delta===0?'var(--mut,#8aa7b6)':'#8aa7b6'}">${st.delta>0?'↗ +':st.delta<0?'↘ ':'→ '}${fmt(st.delta,P[p].d)} ${L('dal test precedente','since previous test')}</span>`:''}</div>
+      <div class="small mut">${L('min','min')} ${fmt(st.min,P[p].d)} · ${L('media','avg')} ${fmt(st.avg,P[p].d)} · ${L('max','max')} ${fmt(st.max,P[p].d)} · ${L('range','range')} ${fmt(lo,P[p].d)}–${fmt(hi,P[p].d)}</div>`:''}${n?`<canvas id="cv_${p}" height="150" style="margin-top:6px"></canvas>`:'<p class="mut small">Nessun test registrato per questo parametro.</p>'}</div>`;
   }
   h+=`<div class="card"><h2>Consumo giornaliero triade</h2><canvas id="cCons" height="200"></canvas><div class="small mut">Ca e Mg in ppm/g (asse sinistro), KH in dKH/g (asse destro).</div></div>`;
   h+=`<div class="card"><h2>Dosi e regolazioni</h2><canvas id="cDose" height="170"></canvas></div>`;
@@ -3194,6 +3199,15 @@ const MARKS=[{pointStyle:'circle',pointRadius:8.5,hollow:1},{pointStyle:'rectRot
 function markOf(i,c){ const m=MARKS[i%MARKS.length]; return {pointStyle:m.pointStyle,pointRadius:m.pointRadius,pointHoverRadius:m.pointRadius+2,pointBorderWidth:m.hollow?2.2:1,pointBackgroundColor:m.hollow?'transparent':c,pointBorderColor:c} }
 const LINEW=[4.5,2.8,1.4];
 function xTime(min,max){ return {type:'linear',min,max,ticks:{...AX.ticks,maxTicksLimit:6,callback:v=>fdate(v)},grid:AX.grid} }
+function ptState(v,lo,hi){ if(v==null) return 'ok'; if(v<lo||v>hi) return 'bad'; const b=(hi-lo)*0.1; if(v>hi-b||(lo>0&&v<lo+b)) return 'near'; return 'ok' }
+const ST_COL={ok:'#3fcf8e',near:'#f4b942',bad:'#ef5d5d'};
+function zonePlugin(lo,hi){ return {id:'zones',beforeDatasetsDraw(ch){ const {ctx,chartArea:a,scales:{y}}=ch; const b=(hi-lo)*0.1, px=v=>Math.min(a.bottom,Math.max(a.top,y.getPixelForValue(v)));
+  ctx.save(); const band=(v1,v2,c)=>{ const y1=px(v2), y2=px(v1); if(y2>y1){ ctx.fillStyle=c; ctx.fillRect(a.left,y1,a.right-a.left,y2-y1) } };
+  band(lo,hi,'rgba(63,207,142,.07)'); band(hi-b,hi,'rgba(244,185,66,.10)'); if(lo>0) band(lo,lo+b,'rgba(244,185,66,.10)'); band(hi,y.max,'rgba(239,93,93,.06)'); if(lo>0) band(y.min,lo,'rgba(239,93,93,.06)'); ctx.restore() }} }
+function kitName(t,p){ const id=t.kits&&t.kits[p]; const k=id&&typeof kitById==='function'?kitById(id):null; return k?k.brand+' · '+k.product:'' }
+function paramStats(p,from){ const T=testsWith(p).filter(t=>!from||t.ts>=from), V=T.map(t=>num(t.v[p])); if(!V.length) return null;
+  const all=testsWith(p), last=all[all.length-1], prev=all[all.length-2];
+  return {n:V.length,min:Math.min(...V),max:Math.max(...V),avg:V.reduce((a,b)=>a+b,0)/V.length,last:num(last.v[p]),lastTs:last.ts,delta:prev?num(last.v[p])-num(prev.v[p]):null} }
 function rangeFrom(){ return grafRange? Date.now()-grafRange*DAY : null }
 function drawCharts(){
   if(!window.Chart){ document.querySelectorAll('canvas').forEach(c=>c.outerHTML='<p class="mut small">Grafici non disponibili (libreria non caricata, controlla la connessione).</p>'); return }
@@ -3206,12 +3220,15 @@ function drawCharts(){
   const EVL=chartEvents(xmin,to);
   for(const p of shownParams()){
     const el=document.getElementById('cv_'+p); if(!el) continue; const evl=evFor(EVL,p); const lvMax=(()=>{ const ts=evl.map(m=>m.ts).sort((a,b)=>a-b); let mx=1,run=1; for(let i=1;i<ts.length;i++){ run=ts[i]-ts[i-1]<(to-xmin)*0.035?run+1:1; mx=Math.max(mx,run) } return Math.min(mx,4) })();
-    const pts=testsWith(p).filter(t=>!from||t.ts>=from).map(t=>({x:t.ts,y:num(t.v[p])})); const [lo,hi]=tgt(p);
+    const [lo,hi]=tgt(p); const pts=testsWith(p).filter(t=>!from||t.ts>=from).map(t=>({x:t.ts,y:num(t.v[p]),k:kitName(t,p),s:ptState(num(t.v[p]),lo,hi)}));
     charts['v_'+p]=new Chart(el,{type:'line',data:{datasets:[
-      {label:P[p].n,data:pts,borderColor:'#2ec4d6',backgroundColor:'#2ec4d6',pointRadius:3.5,tension:.25,borderWidth:2},
-      {label:'min',data:[{x:xmin,y:lo},{x:to,y:lo}],borderColor:'#3fcf8e88',borderDash:[5,4],pointRadius:0,borderWidth:1.2},
-      {label:'max',data:[{x:xmin,y:hi},{x:to,y:hi}],borderColor:'#3fcf8e88',borderDash:[5,4],pointRadius:0,borderWidth:1.2,fill:'-1',backgroundColor:'#3fcf8e12'}
-    ]},plugins:[evPlugin(evl)],options:{animation:false,onClick:evClick(evl),layout:{padding:{top:evl.length?18*lvMax+4:0}},plugins:{legend:{display:false},tooltip:{filter:i=>i.datasetIndex===0,callbacks:{title:i=>fdate(i[0].parsed.x,true)}}},scales:{x:xTime(xmin,to),y:AX}}});
+      {label:P[p].n,data:pts,borderColor:'#2ec4d6',backgroundColor:'rgba(46,196,214,.12)',fill:'origin',cubicInterpolationMode:'monotone',borderWidth:2.5,
+        pointRadius:4.5,pointHoverRadius:7,pointBackgroundColor:pts.map(q=>ST_COL[q.s]),pointBorderColor:'#0b1e29',pointBorderWidth:1.5},
+      {label:'min',data:[{x:xmin,y:lo},{x:to,y:lo}],borderColor:'#3fcf8e66',borderDash:[5,4],pointRadius:0,borderWidth:1},
+      {label:'max',data:[{x:xmin,y:hi},{x:to,y:hi}],borderColor:'#3fcf8e66',borderDash:[5,4],pointRadius:0,borderWidth:1}
+    ]},plugins:[zonePlugin(lo,hi),evPlugin(evl)],options:{animation:false,onClick:evClick(evl),interaction:{mode:'nearest',intersect:false,axis:'x'},layout:{padding:{top:evl.length?18*lvMax+4:0}},
+      plugins:{legend:{display:false},tooltip:{filter:i=>i.datasetIndex===0,displayColors:false,callbacks:{title:i=>fdate(i[0].parsed.x,true),label:i=>`${fmt(i.parsed.y,P[p].d)} ${P[p].u||''}`,afterLabel:i=>i.raw.k||''}}},
+      scales:{x:xTime(xmin,to),y:{...AX,suggestedMin:Math.min(lo,...pts.map(q=>q.y)),ticks:{...AX.ticks,maxTicksLimit:4,callback:v=>fmt(v,P[p].d)}}}}});
   }
   // consumi
   const ds=[]; for(const q of TRI){ const I=intervals(q).filter(x=>x.cons!=null&&(!from||x.t2>=from)); if(!I.length) continue;
