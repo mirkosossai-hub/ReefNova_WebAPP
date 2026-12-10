@@ -1384,6 +1384,8 @@ let routineEdit=null;
 const RT_MAX_BACK=90*DAY;
 function routines(){ return (S.settings.routines||[]).filter(r=>r&&r.id) }
 function rtTimes(first,last,n){ const [h1,m1]=first.split(':').map(Number), [h2,m2]=last.split(':').map(Number); const a=h1*60+m1, b=h2*60+m2; if(n<=1) return [first]; const out=[]; for(let i=0;i<n;i++){ const mins=Math.round(a+(b-a)*i/(n-1)); out.push(String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0')) } return out }
+const WD_SHORT=()=>LANG==='en'?['Sun','Mon','Tue','Wed','Thu','Fri','Sat']:['dom','lun','mar','mer','gio','ven','sab'];
+function rtExcl(r){ return (r.excl||[]).map(Number).filter(x=>x>=0&&x<=6) }
 function rtYmd(t){ const d=new Date(t); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0') }
 function rtSlotTs(day,hhmm){ const [h,m]=hhmm.split(':').map(Number); const d=new Date(day); d.setHours(h||0,m||0,0,0); return d.getTime() }
 async function rtSkip(rid,feedId){ const r=(S.settings.routines||[]).find(x=>x.id===rid); if(r){ r.skips=[...(r.skips||[]),feedId].slice(-1000); await saveSettings() } }
@@ -1397,6 +1399,7 @@ async function genRoutines(){
       const a0=new Date(r.anchor||r.start||now); a0.setHours(0,0,0,0);
       const every=Math.max(1,parseInt(r.every)||1), idx=Math.round((d.getTime()-a0.getTime())/DAY);
       if((((idx%every)+every)%every)!==0) continue;
+      if(rtExcl(r).includes(d.getDay())) continue;            // giorno escluso: il pasto si salta, il ritmo resta
       for(const t of (r.times||[])){
         const ts=rtSlotTs(d.getTime(),t);
         if(ts<=from||ts>now||ts<(r.start||0)) continue;
@@ -1433,12 +1436,13 @@ function vFeed(){
     <div class="small mut" style="margin-top:8px">Per un promemoria (es. coralli il martedì e il venerdì) crea una voce in <a href="#manut">Manutenzioni</a>. Per far scendere le scorte del cibo, in Scorte scegli «Si consuma con: Alimentazione».</div></div>`;
   let rh=`<div class="card"><h2>Routine</h2><div class="small mut">Una routine conta come se la facessi tu: crea i pasti agli orari scelti e finisce nelle scorte. Per saltare un singolo pasto, cancellalo in «Ultimi pasti».</div>`;
   if(!routines().length) rh+=`<div class="small mut" style="margin-top:6px">Nessuna routine. Esempio: artemia tre volte al giorno.</div>`;
-  else rh+=`<div class="list">${routines().map(r=>`<div class="it"><div class="body"><b>${(FEED_WHO[r.who]||FEED_WHO.fish)[0]} ${esc(r.food)}${num(r.qty)?` · ${fmt(num(r.qty),1)} ${esc(r.unit||'')}`:''}</b><div class="small mut">${(parseInt(r.every)||1)>1?'ogni '+r.every+' giorni':'ogni giorno'} · ${r.times.length}× · ${r.times.join(', ')}</div></div><div class="acts"><button class="btn sm sec" data-rtedit="${r.id}">✎</button><button class="btn sm sec" data-rtdel="${r.id}">🗑</button></div></div>`).join('')}</div>`;
+  else rh+=`<div class="list">${routines().map(r=>`<div class="it"><div class="body"><b>${(FEED_WHO[r.who]||FEED_WHO.fish)[0]} ${esc(r.food)}${num(r.qty)?` · ${fmt(num(r.qty),1)} ${esc(r.unit||'')}`:''}</b><div class="small mut">${(parseInt(r.every)||1)>1?'ogni '+r.every+' giorni':'ogni giorno'}${rtExcl(r).length?' '+L('tranne','except')+' '+[1,2,3,4,5,6,0].filter(k=>rtExcl(r).includes(k)).map(k=>WD_SHORT()[k]).join(', '):''} · ${r.times.length}× · ${r.times.join(', ')}</div></div><div class="acts"><button class="btn sm sec" data-rtedit="${r.id}">✎</button><button class="btn sm sec" data-rtdel="${r.id}">🗑</button></div></div>`).join('')}</div>`;
   rh+=`<button class="btn sec" id="rtAdd" style="width:100%;margin-top:10px">+ Nuova routine</button>`;
   if(routineEdit){ const x=routineEdit, nn=(x.times||[]).length||3;
     rh+=`<form id="fRt" style="margin-top:10px"><div class="f"><label>Cibo</label><input name="food" list="feFoods" placeholder="es. Artemia congelata" value="${esc(x.food||'')}"></div>
       <div class="row" style="margin-top:8px"><div class="f"><label>Inizia il</label><input type="date" name="from" value="${rtYmd(x.start||Date.now())}"></div><div class="f"><label>Frequenza</label><select name="every">${[1,2,3,4,5,6,7].map(k=>`<option value="${k}" ${(parseInt(x.every)||1)===k?'selected':''}>${k===1?'Ogni giorno':'Ogni '+k+' giorni'}</option>`).join('')}</select></div><div class="f"><label>A chi</label><select name="who">${Object.entries(FEED_WHO).map(([k,v])=>`<option value="${k}" ${(x.who||'fish')===k?'selected':''}>${v[0]} ${v[1]}</option>`).join('')}</select></div><div class="f"><label>Quantità (facolt.)</label><input name="qty" inputmode="decimal" value="${num(x.qty)!=null?String(x.qty).replace('.',','):''}"></div><div class="f"><label>Unità</label><select name="unit">${FEED_U.map(u=>`<option ${(x.unit||'g')===u?'selected':''}>${u}</option>`).join('')}</select></div></div>
       <div class="row" style="margin-top:8px"><div class="f"><label>Pasti al giorno</label><select name="n">${[1,2,3,4,5,6].map(k=>`<option ${k===nn?'selected':''}>${k}</option>`).join('')}</select></div><div class="f"><label>Primo pasto</label><input type="time" name="t1" value="${(x.times||[])[0]||'08:00'}"></div><div class="f"><label>Ultimo pasto</label><input type="time" name="t2" value="${(x.times||[]).slice(-1)[0]||'20:00'}"></div></div>
+      <div class="f" style="margin-top:8px"><label>${L('Escludi giorni (il pasto si salta)','Skip days (the meal is skipped)')}</label><input type="hidden" name="excl" id="rtExcl" value="${rtExcl(x).join(',')}"><div class="chips" style="margin:4px 0 0">${[1,2,3,4,5,6,0].map(k=>`<button type="button" class="chip ${rtExcl(x).includes(k)?'on':''}" onclick="const h=document.getElementById('rtExcl');let a=h.value?h.value.split(',').map(Number):[];a=a.includes(${k})?a.filter(v=>v!==${k}):[...a,${k}];if(a.length>=7){toast(L('Non puoi escludere tutti i giorni','You cannot skip every day'));return}h.value=a.join(',');this.classList.toggle('on')">${WD_SHORT()[k]}</button>`).join('')}</div></div>
       <div class="small mut" style="margin-top:6px">I pasti intermedi vengono distribuiti in modo uniforme. Le modifiche valgono dai pasti successivi: quelli già passati non cambiano.</div>
       <div class="row" style="margin-top:10px"><button class="btn" type="submit">Salva routine</button><button class="btn sec" type="button" id="rtCancel">Annulla</button></div></form>`; }
   rh+=`</div>`; h+=rh;
@@ -1470,7 +1474,8 @@ function bindFeed(){
     const startMoved=!base.start||startTs!==base.start;
     const anchor=(!base.anchor||startMoved)?startTs:(changedEvery?now:base.anchor);
     const genTo=startMoved?Math.max(startTs,now):base.genTo;
-    const r=Object.assign(clone(base),{food,who:o.who||'fish',qty:num(o.qty),unit:o.unit||'',times,every,start:startTs,anchor,genTo:genTo||now});
+    const excl=(o.excl||'').split(',').filter(v=>v!=='').map(Number).filter(v=>v>=0&&v<=6);
+    const r=Object.assign(clone(base),{food,who:o.who||'fish',qty:num(o.qty),unit:o.unit||'',times,every,excl,start:startTs,anchor,genTo:genTo||now});
     S.settings.routines=[...routines().filter(x=>x.id!==r.id),r]; await saveSettings(); routineEdit=null;
     await genRoutines(); toast('Routine salvata'); render() };
   const f=document.getElementById('fFe'); if(f) f.onsubmit=async e=>{ e.preventDefault(); const o=formVals(f); const food=(o.food||'').trim(); if(!food){ toast('Indica il cibo'); return }
@@ -1618,7 +1623,7 @@ function stockInfo(it){
   // ritmo di consumo: storico degli ultimi 30 giorni (o dall'inizio dei dati, se più recente)
   const first=Math.min(...[...S.tests,...S.events,...S.doses].map(x=>x.ts).filter(Boolean),now), from=Math.max(now-30*DAY,first), span=(now-from)/DAY; let rate=span>=3?stockUsed(it,from,now)/span:0;
   if(['aio','ca','kh','mg','p4'].includes(it.type)){ const r=curReg(now); let cr=0; if(r) cr=it.type==='aio'?(r.kind==='aio'?num(r.aio)||0:0):(r.kind!=='aio'&&r.kind!=='reactor'?num(r[it.type])||0:0); if(cr>0) rate=cr; }
-  if(it.type==='other'&&it.task==='feed'){ const nm=(it.name||'').trim().toLowerCase(); let rr=0; for(const r of routines()) if((r.food||'').trim().toLowerCase()===nm) rr+=(num(r.qty)||0)*((r.times||[]).length||1)/Math.max(1,parseInt(r.every)||1); if(rr>0) rate=rr }
+  if(it.type==='other'&&it.task==='feed'){ const nm=(it.name||'').trim().toLowerCase(); let rr=0; for(const r of routines()) if((r.food||'').trim().toLowerCase()===nm) rr+=(num(r.qty)||0)*((r.times||[]).length||1)/Math.max(1,parseInt(r.every)||1)*(7-rtExcl(r).length)/7; if(rr>0) rate=rr }
   if(!rate&&it.type==='other'&&it.task&&num(it.per)){ const tk=S.tasks.find(x=>x.id===it.task); if(tk) rate=num(it.per)/taskEveryDays(tk) }
   const days= rate>0? rem/rate : null;
   const exp=num(it.expiry), expDays= exp? Math.floor((exp-now)/DAY) : null;
@@ -1739,7 +1744,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.24.1';
+const APP_VERSION='1.25.0';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2177,7 +2182,7 @@ const GUIDE=[
  {id:'attrezzatura',i:'🔌',t:'Attrezzatura',b:`<p>In <b>Menu → Attrezzatura</b> tieni l'elenco degli apparecchi: tipo, marca e modello, data e prezzo d'acquisto, garanzia e note. Con <b>+ Manutenzione</b> colleghi all'apparecchio una scadenza che hai già (così non crei doppioni) oppure ne crei una nuova scegliendo ogni quanti giorni. Le scadenze collegate si modificano (✎) o si scollegano dalla scheda, e restano in Manutenzione; le notifiche si scelgono in Impostazioni → Notifiche.</p>`},
  {id:'alimentazione',i:'🍤',t:'Alimentazione',b:`<p>In <b>Menu → Alimentazione</b> (o con il <b>+ → Pasto</b>) registri cosa dai da mangiare a pesci e coralli: quando, quale cibo, quanto. Spunta <b>Salva tra i preferiti</b> e il cibo diventa un pulsante: un tocco e il pasto è registrato.</p>
   <p>Il riepilogo mostra quanti pasti hai dato in 7 e 30 giorni e i cibi più usati. Nei grafici dei parametri, il pulsante <b>🍤 Pasti</b> aggiunge un'icona per ogni pasto: utile se nitrati e fosfati salgono. Se tieni il cibo nelle <b>Scorte</b> (tipo Altro) con lo stesso nome, scegli «Si consuma con: Alimentazione» e la scorta scende da sola.</p>
-  <p>${L(`<b>Routine</b>: per i pasti sempre uguali tocca <b>+ Nuova routine</b> e indica cibo, a chi, quantità, <b>Inizia il</b> (dal calendario), <b>Frequenza</b> (ogni giorno o ogni 2…7 giorni), pasti al giorno e orario del primo e dell'ultimo. I pasti si registrano da soli all'orario previsto, anche se non apri l'app, e fanno scendere la scorta con lo stesso nome. Per saltare un singolo pasto cancellalo in «Ultimi pasti»: la routine non lo ricrea. Con ✎ modifichi, con 🗑 elimini (i pasti già registrati restano).`,`<b>Routines</b>: for meals that are always the same tap <b>+ New routine</b> and set food, for whom, quantity, <b>Starts on</b> (calendar), <b>Frequency</b> (every day or every 2…7 days), meals per day and time of the first and last. Meals are logged automatically at the planned time, even if you do not open the app, and decrease the stock item with the same name. To skip a single meal delete it in «Recent meals»: the routine will not recreate it. ✎ edits, 🗑 deletes (meals already logged stay).`)}</p>`},
+  <p>${L(`<b>Routine</b>: per i pasti sempre uguali tocca <b>+ Nuova routine</b> e indica cibo, a chi, quantità, <b>Inizia il</b> (dal calendario), <b>Frequenza</b> (ogni giorno o ogni 2…7 giorni), <b>Escludi giorni</b> (es. tranne la domenica: quel pasto si salta e il ritmo resta uguale), pasti al giorno e orario del primo e dell'ultimo. I pasti si registrano da soli all'orario previsto, anche se non apri l'app, e fanno scendere la scorta con lo stesso nome. Per saltare un singolo pasto cancellalo in «Ultimi pasti»: la routine non lo ricrea. Con ✎ modifichi, con 🗑 elimini (i pasti già registrati restano).`,`<b>Routines</b>: for meals that are always the same tap <b>+ New routine</b> and set food, for whom, quantity, <b>Starts on</b> (calendar), <b>Frequency</b> (every day or every 2…7 days), <b>Skip days</b> (e.g. not on Sunday: that meal is skipped and the rhythm stays the same), meals per day and time of the first and last. Meals are logged automatically at the planned time, even if you do not open the app, and decrease the stock item with the same name. To skip a single meal delete it in «Recent meals»: the routine will not recreate it. ✎ edits, 🗑 deletes (meals already logged stay).`)}</p>`},
  {id:'icp',i:'🔬',t:'Analisi ICP (Pro)',b:`<p>In <b>Menu → Analisi ICP</b> registri le analisi di laboratorio (Triton, ATI, Fauna Marin, Oceamo…). Con <b>✨ Compila da foto o PDF</b> l'assistente AI legge il referto e compila i valori: controllali e salva.</p>
   <p>Ogni elemento è colorato rispetto ai valori di riferimento per acquari di barriera (fonte: Fauna Marin Lab) e mostra la variazione rispetto all'analisi precedente; toccalo per il grafico nel tempo. <b>✨ Commento AI</b> spiega cosa è fuori posto e cosa verificare; <b>Copia nei test</b> porta calcio, magnesio, potassio, KH, nitrati e fosfati nei test normali. Ogni laboratorio usa range leggermente diversi: in caso di dubbio vale il referto.</p>`},
  {id:'spese',i:'💶',t:'Spese',b:`<p>In <b>Menu → Spese</b> registri quanto spendi: data, importo, categoria (sale, integratori, animali e coralli, attrezzatura, test, cibo, consumabili, energia, altro) e una descrizione. In alto vedi il totale del mese, dell'anno o di sempre, la media mensile e la ripartizione per categoria.</p>
@@ -2578,7 +2583,7 @@ function greetWord(){ const h=new Date().getHours(); return h<5?'Buonanotte':h<1
 // Routine a frequenza (ogni 2+ giorni) che cadono oggi: il promemoria vale per tutta la giornata
 function routineDueToday(){ const now=Date.now(), t0=day0(now);
   const done=S.settings.rtDone||{};
-  return routines().filter(r=>(parseInt(r.every)||1)>1&&(r.times||[]).length&&done[r.id]!==t0).filter(r=>{ const a0=new Date(r.anchor||r.start||now); a0.setHours(0,0,0,0); const e=Math.max(1,parseInt(r.every)||1); const idx=Math.round((t0-a0.getTime())/DAY); return idx>=0&&idx%e===0 }) }
+  return routines().filter(r=>(parseInt(r.every)||1)>1&&(r.times||[]).length&&done[r.id]!==t0).filter(r=>{ const a0=new Date(r.anchor||r.start||now); a0.setHours(0,0,0,0); const e=Math.max(1,parseInt(r.every)||1); const idx=Math.round((t0-a0.getTime())/DAY); return idx>=0&&idx%e===0&&!rtExcl(r).includes(new Date(t0).getDay()) }) }
 // "Ho già fatto": nasconde il promemoria di una sola routine per oggi; la routine resta invariata
 async function rtDismiss(id){ S.settings.rtDone=Object.assign({},S.settings.rtDone||{},{[id]:day0(Date.now())}); await saveSettings(); render() }
 function greetStatus(){
