@@ -1728,7 +1728,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.23.0';
+const APP_VERSION='1.23.1';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2590,7 +2590,7 @@ function greetStatus(){
 }
 function homeGreet(){ const n=userName(); return `<div style="margin:2px 4px 12px"><div style="font-size:20px;font-weight:700">${greetWord()}${n?' <span>'+esc(n)+'</span>':''}</div><div class="small" style="margin-top:3px">${greetStatus()}</div></div>` }
 /* ---------- Home personalizzabile (ogni vasca la sua) ---------- */
-const HOME_BLOCKS=[['greet','👋','Saluto e situazione','buongiorno con il tuo nome e cosa c\'è da guardare'],['photo','📷','Foto della vasca'],['start','🌱','Avvio / maturazione','compare solo durante l\'avvio'],['report','📋','Report settimanale AI','commento automatico dell\'assistente AI (Pro): non è il Report PDF'],['todo','✅','Da fare','compare solo quando c\'è qualcosa in scadenza'],['values','🧪','Ultimi valori'],['dosing','💧','Dosaggio della triade'],['trend','📈','Andamento','gli ultimi 30 giorni dei parametri che scegli qui sotto'],['diary','📓','Diario recente','le ultime voci del diario'],['spend','💶','Spese del mese','totale del mese e confronto con il mese scorso']];
+const HOME_BLOCKS=[['greet','👋','Saluto e situazione','buongiorno con il tuo nome e cosa c\'è da guardare'],['photo','📷','Foto della vasca'],['start','🌱','Avvio / maturazione','compare solo durante l\'avvio'],['report','📋','Report settimanale AI','commento automatico dell\'assistente AI (Pro): non è il Report PDF'],['todo','✅','Da fare','compare solo quando c\'è qualcosa in scadenza'],['values','🧪','Ultimi valori'],['dosing','💧','Dosaggio della triade'],['trend','📈','Andamento','gli ultimi 30 giorni dei parametri che scegli'],['diary','📓','Diario recente','le ultime voci del diario'],['spend','💶','Spese','totali: questo mese, mese scorso, 3 mesi, anno, tutto']];
 function homeCfg(){ const h=S.settings.home||{}; return Object.assign({order:[],photo:null,trend:[],diaryN:5},h,{hide:Object.assign({trend:true,diary:true,spend:true},h.hide||{})}) }
 function homeOrder(){ const o=homeCfg().order.filter(id=>HOME_BLOCKS.some(b=>b[0]===id)); HOME_BLOCKS.forEach(([id],i)=>{ if(!o.includes(id)) o.splice(Math.min(i,o.length),0,id) }); return o } // i riquadri nuovi entrano nella loro posizione predefinita
 function homeHidden(id){ const c=homeCfg(); if(id==='photo') return !c.photo||!S.photos.some(p=>p.id===c.photo)||c.hide.photo; return !!c.hide[id] }
@@ -2651,17 +2651,18 @@ function vHomeCfg(){
   let h=`<div class="back"><button data-go="home">‹ Home</button><h1>Personalizza la Home</h1></div>
   <div class="card"><div class="small mut" style="margin-bottom:8px">Scegli cosa vedere nella Home di <b>${esc(tankName())}</b> e in che ordine. Le modifiche si salvano subito.</div><div class="list">`;
   ord.forEach((id,i)=>{ const b=HOME_BLOCKS.find(x=>x[0]===id); const on=!c.hide[id];
+    const tr=c.trend||[], avail=Object.keys(P).filter(q=>testsWith(q).length||tr.includes(q));
+    const extra= id==='trend'?`<div class="small mut" style="margin:6px 0 4px">${L('Parametri da mostrare (max 4):','Parameters to show (max 4):')}</div>${avail.length?`<div class="chips" style="margin:0">${avail.map(q=>`<button type="button" class="chip ${tr.includes(q)?'on':''}" data-htr="${q}">${P[q].n}</button>`).join('')}</div>`:`<div class="small">${L('Inserisci prima qualche test.','Enter some tests first.')}</div>`}`
+      : id==='diary'?`<div class="small mut" style="margin:6px 0 4px">${L('Voci da mostrare:','Entries to show:')}</div><div class="chips" style="margin:0">${[3,5,10].map(n=>`<button type="button" class="chip ${(c.diaryN||5)===n?'on':''}" data-hdn="${n}">${n}</button>`).join('')}</div>`:'';
     const note=id==='report'&&!reportOn()?`<div class="small" style="color:var(--warn)">Non attivo: ${isPro()?'accendi il report settimanale in Impostazioni → Assistente AI':'serve il piano Pro'}</div>`:'';
-    h+=`<div class="it"><div class="body"><label style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" data-hshow="${id}" ${on?'checked':''} style="width:auto"><span><b>${b[1]} ${b[2]}</b>${b[3]?`<div class="small mut">${b[3]}</div>`:''}${note}</span></label></div>
+    h+=`<div class="it"><div class="body"><label style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" data-hshow="${id}" ${on?'checked':''} style="width:auto"><span><b>${b[1]} ${b[2]}</b>${b[3]?`<div class="small mut">${b[3]}</div>`:''}${note}</span></label>${extra}</div>
       <div class="acts"><button class="btn sm sec" data-hmv="${id}" data-d="-1" ${i===0?'disabled':''}>↑</button><button class="btn sm sec" data-hmv="${id}" data-d="1" ${i===ord.length-1?'disabled':''}>↓</button></div></div>` });
   h+=`</div></div><div class="card"><h2>Foto della vasca</h2>`;
   if(!S.photos.length) h+=`<div class="small">Non hai ancora foto. Aggiungile in <a href="#vasca-foto">Vasca → Foto</a> e poi scegline una qui.</div>`;
   else{ h+=`<div class="small mut" style="margin-bottom:8px">Tocca la foto da mostrare in cima alla Home.</div><div class="grid" style="grid-template-columns:repeat(3,1fr)">`;
     for(const p of [...S.photos].sort((a,b)=>b.ts-a.ts)) h+=`<button type="button" data-hph="${p.id}" style="padding:0;border:3px solid ${c.photo===p.id?'var(--acc)':'transparent'};border-radius:10px;overflow:hidden;background:none;aspect-ratio:1"><img src="${p.thumb}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></button>`;
     h+=`</div>${c.photo?`<div class="row" style="margin-top:10px"><button class="btn sm" id="hCrop">✂ ${homeCrop(c.photo)?'Modifica ritaglio':'Ritaglia per la Home'}</button><button class="btn sm sec" data-hph="">Nessuna foto</button></div><div class="small mut" style="margin-top:6px">Il ritaglio vale solo per la Home: la foto nella galleria resta intera.</div>`:''}`; }
-  const tr=c.trend||[], avail=Object.keys(P).filter(q=>testsWith(q).length||tr.includes(q));
-  h+=`</div><div class="card"><h2>📈 ${L('Andamento','Trend')}</h2><div class="small mut" style="margin-bottom:8px">${L('Scegli fino a 4 parametri da vedere nel riquadro Andamento.','Choose up to 4 parameters for the Trend box.')}</div>${avail.length?`<div class="chips">${avail.map(q=>`<button class="chip ${tr.includes(q)?'on':''}" data-htr="${q}">${P[q].n}</button>`).join('')}</div>`:`<div class="small">${L('Inserisci prima qualche test.','Enter some tests first.')}</div>`}</div>
-  <div class="card"><h2>📓 ${L('Diario recente','Recent diary')}</h2><div class="small mut" style="margin-bottom:8px">${L('Quante voci mostrare','How many entries to show')}</div><div class="chips">${[3,5,10].map(n=>`<button class="chip ${(c.diaryN||5)===n?'on':''}" data-hdn="${n}">${n}</button>`).join('')}</div></div>`;
+  h+=`</div>`;
   h+=`<div class="card"><div class="small">I parametri di <b>Ultimi valori</b> si scelgono in <a href="#impostazioni">Impostazioni</a>, con la spunta accanto a ogni parametro, nella sezione dei range.</div></div>`;
   return h;
 }
@@ -2759,13 +2760,12 @@ function homeDiary(){ const n=homeCfg().diaryN||5, E=[...S.events].sort((a,b)=>b
   let h=`<div class="card"><h2>📓 ${L('Diario recente','Recent diary')}</h2>`; if(!E.length) return h+`<div class="small mut">${L('Nessuna voce.','No entries.')}</div></div>`;
   h+=`<div class="list">${E.map(e=>`<div class="it"><div class="when">${fdate(e.ts,true)}</div><div class="body"><span class="tag">${lab[e.type]||e.type}</span> ${evDesc(e)}${e.note?`<div class="small" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(e.note)}</div>`:''}</div></div>`).join('')}</div>`;
   return h+`<div style="margin-top:8px"><button class="btn sm sec" data-go="diario">${L('Tutto il diario','Full diary')} ›</button></div></div>` }
-function homeSpend(){ const E=S.expenses||[], d=new Date(), m0=new Date(d.getFullYear(),d.getMonth(),1).getTime(), p0=new Date(d.getFullYear(),d.getMonth()-1,1).getTime();
-  const sum=(a,b)=>E.filter(e=>e.ts>=a&&e.ts<b).reduce((s,e)=>s+(num(e.amount)||0),0); const cur=sum(m0,Infinity), prev=sum(p0,m0);
-  const pd=new Date(d.getFullYear(),d.getMonth()-1,Math.min(d.getDate(),new Date(d.getFullYear(),d.getMonth(),0).getDate())+1).getTime(), prevSame=sum(p0,pd);
-  const mn=t=>new Date(t).toLocaleDateString(LOC,{month:'long'}); const diff=cur-prevSame;
-  return `<div class="card"><h2>💶 ${L('Spese del mese','Spending this month')}</h2><div class="row" style="align-items:flex-end;gap:18px"><div><div class="small mut">${mn(m0)}</div><div class="big" style="font-size:26px">${euro(cur)}</div></div><div><div class="small mut">${mn(p0)}</div><div style="font-size:18px">${euro(prev)}</div></div></div>
-    <div class="small" style="margin-top:6px">${prevSame||cur?`${L('Rispetto allo stesso giorno del mese scorso','Compared with the same day last month')} (${euro(prevSame)}): <b style="color:${diff>0?'var(--warn)':'var(--ok)'}">${diff>0?'+':''}${euro(diff)}</b>`:L('Nessuna spesa in questi due mesi.','No spending in these two months.')}</div>
-    <div style="margin-top:8px"><button class="btn sm sec" data-go="spese">${L('Vai alle spese','Go to spending')} ›</button></div></div>` }
+function homeSpend(){ const E=S.expenses||[], d=new Date(), Y=d.getFullYear(), M=d.getMonth();
+  const sum=(a,b)=>E.filter(e=>e.ts>=a&&e.ts<b).reduce((s,e)=>s+(num(e.amount)||0),0), t=(y,m)=>new Date(y,m,1).getTime();
+  const mn=x=>new Date(x).toLocaleDateString(LOC,{month:'long'});
+  const rows=[[mn(t(Y,M)),sum(t(Y,M),Infinity),1],[mn(t(Y,M-1)),sum(t(Y,M-1),t(Y,M))],[L('Ultimi 3 mesi','Last 3 months'),sum(t(Y,M-2),Infinity)],[L('Quest\'anno','This year'),sum(t(Y,0),Infinity)],[L('Totale','All time'),sum(-Infinity,Infinity)]];
+  return `<div class="card"><h2>💶 ${L('Spese','Spending')}</h2><div class="list">${rows.map(([l,v,big])=>`<div class="it" style="padding:6px 0"><div class="body" style="text-transform:capitalize">${l}</div><div style="${big?'font-size:20px;font-weight:700':''}">${euro(v)}</div></div>`).join('')}</div>
+    <div class="small mut" style="margin-top:4px">${L('Ultimi 3 mesi: dal 1° di','Last 3 months: from the 1st of')} ${mn(t(Y,M-2))}.</div><div style="margin-top:8px"><button class="btn sm sec" data-go="spese">${L('Vai alle spese','Go to spending')} ›</button></div></div>` }
 function balTxt(p,d){ // bilancio apporto-consumo
   if(d==null) return '<span class="mut">–</span>';
   const tol=p==='kh'?0.05:p==='ca'?0.5:1.5;
