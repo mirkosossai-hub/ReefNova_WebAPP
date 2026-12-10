@@ -1728,7 +1728,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.22.4';
+const APP_VERSION='1.22.5';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2900,13 +2900,16 @@ function gtBind(g){
   g.addEventListener('input',e=>{ const el=e.target; if(!GT||!el.dataset.gi) return; const t=GT.list[GT.cur]; t.inp[el.dataset.gi]=num(el.value); const r=document.getElementById('gtRes'); if(r) r.innerHTML=gtResHtml(t);
     g.querySelectorAll('[data-cv]').forEach(c=>c.classList.toggle('on',num(el.value)===+c.dataset.cv)) });
 }
+const KIT_COLORS={'tropicmarin-no2':'da quasi incolore (0) a rosa chiaro, rosa, magenta e viola scuro (2,0)','tropicmarin-no3':'da quasi incolore (0,5) a rosa chiaro, malva, magenta e viola scuro (50)','tropicmarin-no2-pro':'da quasi incolore a rosa, magenta e viola scuro','tropicmarin-no3-pro':'da quasi incolore a rosa, magenta e viola scuro','elos-nh4':'da giallo-arancio (0,0) a giallo-verde (0,1), verde (0,5) e verde scuro (1,0)'};
 async function gtReadPhoto(k,file){
   const img=await blobToAiImg(file,''); const r=k.reading||{};
-  const txt=`Foto di una provetta del test ${k.brand} ${k.product} (${P[k.param].n}) per acquario marino.${k.endpoint?' Colore atteso/da confrontare: '+k.endpoint+'.':''} ${r.card_values&&r.card_values.length?'Valori della scala colori del kit ('+k.unit+'): '+r.card_values.join(', ')+'.':'Usa la scala colori del kit visibile nella foto.'}
-Confronta il colore del liquido nella provetta (vista dall'alto o sulla parte bianca della scheda) con la scala e stima il valore, anche intermedio.
-Rispondi SOLO con JSON: {"value": numero o null, "low": numero o null, "high": numero o null, "confidence": "alta"|"media"|"bassa", "note": "max 20 parole"}. Se la provetta o la scala non sono leggibili metti value null e spiega in note.`;
-  const out=await aiText([{type:'image',source:{type:'base64',media_type:'image/jpeg',data:img.data}},{type:'text',text:txt}],'Sei un assistente che legge test colorimetrici per acquari marini. Rispondi solo in JSON.',400);
-  const j=parseJSON(out); return {value:num(j.value),low:num(j.low),high:num(j.high),confidence:j.confidence,note:j.note||''};
+  const txt=`Foto di una provetta del test ${k.brand} ${k.product} (${P[k.param].n}) per acquario marino, a reazione completata.${k.endpoint?' Indicazione del kit: '+k.endpoint+'.':''}${KIT_COLORS[k.id]?' Scala colori del kit: '+KIT_COLORS[k.id]+'.':''} ${r.card_values&&r.card_values.length?'Valori della scala ('+k.unit+'): '+r.card_values.join(', ')+'.':'Usa la scala colori del kit se è visibile nella foto.'}
+La provetta può essere fotografata dall'alto (si vede un cerchio colorato) o di lato, appoggiata sulla scheda o accanto. Valuta il colore del liquido e stimane il valore, anche intermedio, confrontandolo con la scheda se è inquadrata, altrimenti con la descrizione della scala.
+Dai SEMPRE la tua stima migliore con un intervallo e indica affidabilità bassa se la foto è difficile; usa value null solo se nella foto non si vede proprio nessuna provetta o liquido.
+Rispondi SOLO con JSON, senza altro testo: {"value": numero o null, "low": numero o null, "high": numero o null, "confidence": "alta"|"media"|"bassa", "note": "max 25 parole: cosa vedi e come migliorare la foto se serve"}`;
+  const out=await aiText([{type:'image',source:{type:'base64',media_type:'image/jpeg',data:img.data}},{type:'text',text:txt}],'Sei un assistente che legge test colorimetrici per acquari marini. Rispondi solo con un oggetto JSON valido.',500);
+  let j; try{ j=parseJSON(out) }catch(e){ const n=/(\d+(?:[.,]\d+)?)/.exec(out||''); if(n) return {value:num(n[1]),low:null,high:null,confidence:'bassa',note:(out||'').slice(0,160)}; throw new Error(L('Risposta dell\'AI non interpretabile: ','AI answer not understood: ')+(out||'—').slice(0,160)) }
+  return {value:num(j.value),low:num(j.low),high:num(j.high),confidence:j.confidence,note:j.note||''};
 }
 
 function vTest(){
