@@ -671,7 +671,7 @@ async function openColor(meta,back){ const o=document.getElementById('ov'); cons
   const url=URL.createObjectURL(rec.blob); const img=await loadImg(url); URL.revokeObjectURL(url);
   const W=img.naturalWidth, H=img.naturalHeight; const ca=document.createElement('canvas'); ca.width=W; ca.height=H; const xa=ca.getContext('2d'); xa.drawImage(img,0,0); const src=xa.getImageData(0,0,W,H); let CP=colParams(src.data), picking=false;
   o.innerHTML=`<div class="top"><div style="flex:1"><b>🎨 ${L('Correggi colori','Fix colours')}</b><div class="small" style="color:#bbb">${L('Trascina il cursore sulla foto: a sinistra l\'originale, a destra la correzione','Drag the slider: original on the left, corrected on the right')}</div></div><button class="btn sm sec" id="coX">✕</button></div>
-    <div class="stage" style="position:relative"><div id="coBox" style="position:relative;max-width:100%;max-height:100%;line-height:0"><canvas id="coA" style="max-width:100%;max-height:62vh;display:block"></canvas><canvas id="coB" style="position:absolute;inset:0;width:100%;height:100%"></canvas><div id="coLine" style="position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 4px #000"></div></div></div>
+    <div class="stage" id="coStage" style="position:relative;overflow:hidden"><div id="coBox" style="position:relative;line-height:0"><canvas id="coA" style="display:block"></canvas><canvas id="coB" style="position:absolute;inset:0;width:100%;height:100%"></canvas><div id="coLine" style="position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 4px #000"></div></div></div>
     <div class="row" style="margin-top:8px;align-items:center"><span class="small" style="color:#bbb;min-width:70px">${L('Confronto','Compare')}</span><input type="range" id="coCmp" min="0" max="100" value="50" style="flex:1"></div>
     <div class="row" style="margin-top:4px;align-items:center"><span class="small" style="color:#bbb;min-width:70px">${L('Intensità','Strength')}</span><input type="range" id="coS" min="0" max="100" value="100" style="flex:1"><span class="small" id="coSv" style="min-width:36px;text-align:right">100%</span></div>
     <div class="row" style="margin-top:4px;align-items:center"><span class="small" style="color:#bbb;min-width:70px">${L('Contrasto','Contrast')}</span><input type="range" id="coC" min="0" max="100" value="100" style="flex:1"><span class="small" id="coCv" style="min-width:36px;text-align:right">100%</span></div>
@@ -679,6 +679,8 @@ async function openColor(meta,back){ const o=document.getElementById('ov'); cons
     <div class="row" style="margin-top:6px;align-items:center"><button class="btn sm sec" id="coPick">🎯 ${L('Punto bianco','White point')}</button><button class="btn sm sec" id="coAuto">✨ Auto</button><span class="small" id="coMode" style="color:#bbb">${L('Bilanciamento automatico','Automatic balance')}</span></div>
     <div class="row" style="margin-top:8px"><button class="btn" id="coSave">💾 ${L('Salva la foto corretta','Save corrected photo')}</button><button class="btn sec" id="coKeep">${L('Tieni l\'originale','Keep original')}</button></div>`;
   const ps=Math.min(1,1000/Math.max(W,H)), pw=Math.round(W*ps), ph=Math.round(H*ps); const A=document.getElementById('coA'), B=document.getElementById('coB'); A.width=B.width=pw; A.height=B.height=ph; const xA=A.getContext('2d'); xA.drawImage(img,0,0,pw,ph); const srcP=xA.getImageData(0,0,pw,ph); const xb=B.getContext('2d'), dst=xb.createImageData(pw,ph); let raf=0;
+  const fit=()=>{ const st=document.getElementById('coStage'); if(!st||!document.body.contains(st)){ removeEventListener('resize',fit); return } const r=st.getBoundingClientRect(), k=Math.min(r.width/pw, r.height/ph); A.style.width=Math.floor(pw*k)+'px'; A.style.height=Math.floor(ph*k)+'px' };
+  fit(); requestAnimationFrame(fit); addEventListener('resize',fit);
   const draw=()=>{ const sv=+document.getElementById('coS').value/100, cv=+document.getElementById('coC').value/100; document.getElementById('coSv').textContent=Math.round(sv*100)+'%'; document.getElementById('coCv').textContent=Math.round(cv*100)+'%'; if(raf) return; raf=requestAnimationFrame(()=>{ raf=0; colRender(srcP,dst,CP,{s:sv,con:cv,tint:+document.getElementById('coT').value}); xb.putImageData(dst,0,0) }) };
   const clip=()=>{ const v=+document.getElementById('coCmp').value; B.style.clipPath=`inset(0 0 0 ${v}%)`; document.getElementById('coLine').style.left=`calc(${v}% - 1px)` };
   draw(); clip(); document.getElementById('coS').oninput=draw; document.getElementById('coT').oninput=draw; document.getElementById('coC').oninput=draw;
@@ -1840,7 +1842,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.27.0';
+const APP_VERSION='1.27.1';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
