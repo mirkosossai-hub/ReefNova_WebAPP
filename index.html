@@ -283,7 +283,7 @@ const DEF_SETTINGS = {
   salt: {ca:'', kh:'', mg:''},
   targets: {},
   showParams: ['kh','ca','mg','no3','po4','den','ph','temp'],
-  startDate: '', startDays: 28, bacterPer250: 5, bactName: 'Bacter Mix + Bacter Nitrix', tdsMax: 3,
+  startDate: '', startDays: 28, bacterPer250: 5, bactName: '', tdsMax: 3,
 };
 
 /* ---------- Stato ---------- */
@@ -305,7 +305,7 @@ function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 function tgt(p){ const t=S.settings.targets?.[p]; return (t&&t.length===2&&num(t[0])!=null&&num(t[1])!=null)?[num(t[0]),num(t[1])]:P[p].t }
 function volSet(){ return num(S.settings.volume)>0 }
 function vol(){ return num(S.settings.volume)||100 }
-function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('on'),1900) }
+function toast(m,ms){ const t=document.getElementById('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('on'),ms||Math.min(8000,Math.max(1900,String(m).length*55))) }
 const byTs = (a,b)=>a.ts-b.ts;
 
 /* ---------- Storage (db del Claude artifact, fallback locale) ---------- */
@@ -545,14 +545,14 @@ function wdNames(t){ const N=LANG==='en'?['Sun','Mon','Tue','Wed','Thu','Fri','S
 function cadence(t){ if(t.kind==='weekly'){ const w=Math.max(1,parseInt(t.weeks)||1); return w>1?L(`ogni ${w} settimane: ${wdNames(t)}`,`every ${w} weeks: ${wdNames(t)}`):L(`ogni ${wdNames(t)}`,`every ${wdNames(t)}`) } return t.kind==='interval'? `ogni ${num(t.every)||7} giorni` : (LANG==='en'?`on day ${(t.days||[]).join(' and ')} of each month`:`il ${(t.days||[]).join(' e il ')} di ogni mese`) }
 const BACT_U=['ml','gocce','fiale','misurini','g','capsule'];
 // prodotti batterici: [{n:nome, q:dose, u:unità, per:litri (vuoto = dose fissa)}]; le vecchie impostazioni (nomi con + e ml ogni 250 L) si convertono da sole
-function bactList(){ const s=S.settings; if(Array.isArray(s.bacts)&&s.bacts.length) return s.bacts; const per=num(s.bacterPer250)??5; return String(s.bactName||'Bacter Mix + Bacter Nitrix').split('+').map(x=>x.trim()).filter(Boolean).map(n=>({n,q:per,u:'ml',per:250})) }
+function bactList(){ const s=S.settings; if(Array.isArray(s.bacts)&&s.bacts.length) return s.bacts; const per=num(s.bacterPer250)??5, nm=String(s.bactName||'').trim(); if(!nm||nm==='Bacter Mix + Bacter Nitrix') return []; return nm.split('+').map(x=>x.trim()).filter(Boolean).map(n=>({n,q:per,u:'ml',per:250})) }
 function bactDose(b){ const q=num(b.q)||0, per=num(b.per); return per?q*vol()/per:q }
 function bactAmt(b,v){ const d=v??bactDose(b), u=b.u||'ml', SG={gocce:'goccia',fiale:'fiala',misurini:'misurino',capsule:'capsula'}; return `${fmt(d,d<10?1:0)} ${tx(Math.abs(d-1)<1e-9&&SG[u]?SG[u]:u)}` }
 function bacterMl(){ const b=bactList()[0]; return b?bactDose(b):0 }
 function startMode(){ return S.settings.startMode || (S.settings.startDate?'fixed':'none') }
 function bacterOn(){ return S.settings.bacterOn ?? (startMode()==='fixed') }
 function bactNames(){ return bactList().map(b=>b.n) }
-function bacterTxt(){ return bactList().map(b=>`${b.n} ${bactAmt(b)}`).join(' + ') }
+function bacterTxt(){ const l=bactList(); return l.length?l.map(b=>`${b.n} ${bactAmt(b)}`).join(' + '):L('Aggiunta batteri','Bacteria added') }
 function bactRowH(b={}){ return `<div class="row bacR" style="flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:flex-end;padding-bottom:10px;border-bottom:1px solid var(--line)"><div class="f" style="flex:1 1 100%"><label>Prodotto</label><input class="bN" value="${esc(b.n||'')}" placeholder="es. Bio Digest"></div><div class="f" style="flex:1"><label>Dose</label><input class="bQ" inputmode="decimal" value="${b.q!=null?esc(String(b.q).replace('.',LANG==='it'?',':'.')):''}"></div><div class="f" style="flex:1.3"><label>Unità</label><select class="bU">${BACT_U.map(u=>`<option value="${u}" ${(b.u||'ml')===u?'selected':''}>${u}</option>`).join('')}</select></div><div class="f" style="flex:1"><label>ogni L</label><input class="bP" inputmode="decimal" placeholder="fissa" value="${b.per!=null&&b.per!==''?esc(String(b.per)):''}"></div><button type="button" class="btn sm sec bDel" style="flex:none">✕</button></div>` }
 const DEFAULT_TASKS=[
   {name:"Cambio acqua 10%",kind:'interval',every:7,wc:true},
@@ -1990,7 +1990,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.30.1';
+const APP_VERSION='1.30.4';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2294,10 +2294,14 @@ async function readTestPhoto(file){
 async function recognizeSpecies(blob){
   const img=await blobToAiImg(blob,'');
   const others=lvAlive().map(x=>`${x.name}${x.species?' ('+x.species+')':''}`).join(', ')||'nessuno';
-  const t=await aiText([{type:'image',source:{type:'base64',media_type:'image/jpeg',data:img.data}},{type:'text',text:`Identifica il pesce, corallo o invertebrato principale in questa foto di un acquario marino.
+  const msg=[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:img.data}},{type:'text',text:`Identifica il pesce, corallo o invertebrato principale in questa foto di un acquario marino.
 Animali già presenti in vasca: ${others}. Volume vasca: ${vol()} L.
-Rispondi SOLO con JSON: {"name":"nome comune ${LANG==='en'?'inglese (English)':'italiano'}","species":"nome scientifico","cat":"fish|sps|lps|soft|inv|cuc|other","confidence":"alta|media|bassa","note":"in una o due frasi: luce, movimento, difficoltà e compatibilità con gli animali presenti e con il volume"}`}],'Sei un esperto di acquariologia marina. Rispondi solo in JSON, in italiano.',700);
-  return parseJSON(t);
+Rispondi SOLO con JSON: {"name":"nome comune ${LANG==='en'?'inglese (English)':'italiano'}","species":"nome scientifico","cat":"fish|sps|lps|soft|inv|cuc|other","confidence":"alta|media|bassa","note":"in una o due frasi: luce, movimento, difficoltà e compatibilità con gli animali presenti e con il volume"}
+Se la foto non è chiara o non riesci a identificarlo, rispondi comunque con lo stesso JSON: "name" vuoto, "confidence":"bassa" e in "note" spiega in una frase il motivo (per esempio foto sfocata, troppo blu, animale troppo piccolo o coperto). Non scrivere nulla fuori dal JSON.`}];
+  const sys='Sei un esperto di acquariologia marina. Rispondi solo con un oggetto JSON valido, senza testo prima o dopo, in italiano.';
+  let t=''; for(let k=0;k<2;k++){ t=await aiText(msg,sys,900); try{ return parseJSON(t) }catch(e){} }
+  const why=String(t||'').replace(/\s+/g,' ').trim().slice(0,220);
+  throw new Error(why?L('L\'AI non ha dato un risultato utilizzabile: ','The AI gave no usable result: ')+why:L('L\'AI non ha risposto. Riprova tra poco.','The AI did not answer. Try again shortly.'));
 }
 // report settimanale: generato all'apertura dell'app nel giorno scelto (o dopo), se attivo
 function reports(){ try{ return JSON.parse(lsGet('reeflog.reports'+aiSuffix())||'[]')||[] }catch(e){ return [] } }
@@ -2343,7 +2347,7 @@ function bindPro(){
   const gb=document.getElementById('gtBtn'); if(gb) gb.onclick=()=>{ const f=document.getElementById('fTest'); if(f){ const o=formVals(f), v={}; for(const q of Object.keys(P)){ const n=num(o[q]); if(n!=null) v[q]=n } testPrefill={ts:fromInput(o.ts),v,note:(o.note||'').trim()} } gtStart() };
   const sp=document.getElementById('lvAiBtn'); if(sp) sp.onclick=async()=>{ let blob=lvPendingPhoto&&lvPendingPhoto.blob; if(!blob&&lvEdit&&lvEdit.photo){ const r=await getPhoto(lvEdit.photo); blob=r&&r.blob } if(!blob){ toast('Aggiungi prima una foto'); return }
     sp.disabled=true; sp.textContent='Riconosco…'; const keep=lvFormSnapshot();
-    try{ const j=await recognizeSpecies(blob); render(); lvFormRestore(Object.assign(keep,{name:j.name||keep.name,species:j.species||keep.species,cat:LV_CAT[j.cat]?j.cat:keep.cat,note:[keep.note,j.note].filter(Boolean).join(' · ').slice(0,1000)})); toast(`Riconosciuto (affidabilità ${j.confidence||'?'}): controlla e salva`) }
+    try{ const j=await recognizeSpecies(blob); if(!j||!(j.name||j.species)){ render(); lvFormRestore(keep); toast(L('Non riconosciuto','Not recognised')+(j&&j.note?': '+j.note:L(': prova con una foto più nitida e meno blu',': try a sharper, less blue photo')),6000); return } render(); lvFormRestore(Object.assign(keep,{name:j.name||keep.name,species:j.species||keep.species,cat:LV_CAT[j.cat]?j.cat:keep.cat,note:[keep.note,j.note].filter(Boolean).join(' · ').slice(0,1000)})); toast(`Riconosciuto (affidabilità ${j.confidence||'?'}): controlla e salva`) }
     catch(e){ render(); lvFormRestore(keep); toast(e.message) } };
 }
 
@@ -3313,7 +3317,7 @@ function vGraf(){
 
 function vManut(){
   let h=`<div class="card"><h2>Scadenze</h2>`;
-  if(!S.tasks.length) h+=`<p class="small mut">Nessuna scadenza impostata.</p><button class="btn sm" id="seedTasks">Crea le scadenze consigliate</button><div class="small mut" style="margin-top:6px">${bacterOn()?`Cambio 10% il 15 e il 30 con ${bactNames().join(' e ')}`:'Cambio 10% settimanale'}, test settimanale, schiumatoio, TDS osmosi. Potrai modificarle.</div>`;
+  if(!S.tasks.length) h+=`<p class="small mut">Nessuna scadenza impostata.</p><button class="btn sm" id="seedTasks">Crea le scadenze consigliate</button><div class="small mut" style="margin-top:6px">${bacterOn()?`Cambio 10% il 15 e il 30 con ${bactNames().length?bactNames().join(' e '):'aggiunta batteri'}`:'Cambio 10% settimanale'}, test settimanale, schiumatoio, TDS osmosi. Potrai modificarle.</div>`;
   const T=[...S.tasks].sort((a,b)=>nextDue(a)-nextDue(b));
   h+=`<div class="list">`;
   for(const t of T){
@@ -3343,7 +3347,8 @@ function vManut(){
       <div class="f"><label>${L('Ripeti','Repeat')}</label><select name="weeks">${[1,2,3,4].map(w=>`<option value="${w}" ${(parseInt(et.weeks)||1)===w?'selected':''}>${w===1?L('ogni settimana','every week'):L(`ogni ${w} settimane`,`every ${w} weeks`)}</option>`).join('')}</select></div></div>
     <div class="hide" id="tkDays" style="margin-top:8px"><label class="small mut">${L('Tocca i giorni del mese (si ripetono ogni mese)','Tap the days of the month (they repeat every month)')}</label><input type="hidden" name="days" id="tkDaysV" value="${esc((et.days||[]).join(','))}"><div id="tkCal"></div></div>
     <label class="small" style="display:block;margin-top:8px"><input type="checkbox" name="wc" ${et.wc?'checked':''} style="width:auto;margin-right:6px">È un cambio d'acqua (lo registra nel diario)</label>
-    <label class="small" style="display:block;margin-top:4px"><input type="checkbox" name="bacter" ${et.bacter?'checked':''} style="width:auto;margin-right:6px">Con reintegro batteri (${esc(bactNames().join(' + '))})</label>
+    <label class="small" style="display:block;margin-top:4px"><input type="checkbox" name="bacter" ${et.bacter?'checked':''} style="width:auto;margin-right:6px">${L('Con aggiunta batteri','With bacteria dosing')}${bactNames().length?' ('+esc(bactNames().join(' + '))+')':''}</label>
+    <div class="small mut" style="margin:2px 0 0 26px">${bactNames().length?L('Prodotti e dosi si cambiano in','Products and doses are set in'):L('Per vedere prodotti e dosi, aggiungi i batteri che usi in','To see products and doses, add the bacteria you use in')} <a href="#" id="tkBactSet">${L('Impostazioni → Avvio e manutenzione','Settings → Start-up and maintenance')}</a>.</div>
     <div class="row" style="margin-top:8px"><button class="btn sm" type="submit">Salva</button>${editTask?'<button class="btn sm sec" type="button" id="tkCancel">Annulla</button>':''}</div></form></details>`;
   if(S.tasks.length) h+=`<hr><button class="btn sm sec" id="icsBtn">📅 Aggiungi al calendario del telefono</button><div class="small mut" style="margin-top:4px">Crea un file .ics con le ricorrenze e un promemoria alle 9:00. Le scadenze "ogni N giorni" nel calendario restano fisse anche se fai la cosa in ritardo.</div>`;
   h+=`</div>`;
@@ -3403,7 +3408,7 @@ function vSet(){
     <hr>
     <label class="small" style="display:block"><input type="checkbox" name="bacterOn" id="bacOn" ${bacterOn()?'checked':''} style="width:auto;margin-right:6px">Reintegro batteri ai cambi d'acqua</label>
     <div class="${bacterOn()?'':'hide'}" id="bacRow" style="margin-top:10px"><div id="bacList">${bactList().map(bactRowH).join('')}</div><button type="button" class="btn sm sec" id="bacAdd">+ Aggiungi prodotto</button><div class="small mut" style="margin-top:6px">Per ogni prodotto: dose, unità e ogni quanti litri vale (es. 5 ml ogni 250 L, l'app la calcola sul tuo volume). Lascia vuoto "ogni L" per una dose fissa. Al momento del cambio puoi comunque correggere le quantità.</div></div>
-    ${bacterOn()?`<div class="small mut" style="margin-top:4px">Con ${fmt(vol(),0)} L netti: ${bacterTxt()} a ogni cambio.</div>`:''}
+    ${bacterOn()?`<div class="small mut" style="margin-top:4px">${bactList().length?`Con ${fmt(vol(),0)} L netti: ${bacterTxt()} a ogni cambio.`:'Aggiungi i prodotti che usi (nome e dose): li vedrai nelle scadenze e al momento del cambio. Senza prodotti compare solo «Aggiunta batteri».'}</div>`:''}
     <hr>
     <div class="row"><div class="f"><label>Soglia TDS cambio resine (ppm)</label><input name="tdsMax" inputmode="decimal" value="${esc(String(s.tdsMax??3).replace('.',','))}"></div></div></div>
   <div class="card"><h2>All In One</h2>
@@ -3772,11 +3777,12 @@ function bind(){
     doneOpen=null; toast('Fatto ✓'); render() };
   const fDn=document.getElementById('fDone');
   if(fDn) fDn.onsubmit=async e=>{ e.preventDefault(); const o=formVals(fDn); const t=S.tasks.find(x=>x.id===fDn.dataset.id); const L=num(o.liters); if(!L){ toast('Indica i litri'); return }
-    const ts=fromInput(o.ts); const note='Cambio programmato'+(o.bact?' · '+bactList().map((b,i)=>`${b.n} ${bactAmt(b,num(o['bq'+i])??bactDose(b))}`).join(' + '):'');
+    const ts=fromInput(o.ts); const note='Cambio programmato'+(o.bact?' · '+(bactList().length?bactList().map((b,i)=>`${b.n} ${bactAmt(b,num(o['bq'+i])??bactDose(b))}`).join(' + '):'batteri aggiunti'):'');
     if(!await saveItem('events',{id:uid(),ts,type:'wc',liters:L,note})) return;
     if(t) await saveItem('tasks',Object.assign(clone(t),{lastDone:ts})); doneOpen=null; toast('Cambio registrato ✓'); render() };
-  app.querySelectorAll('[data-etask]').forEach(b=>b.onclick=()=>{ editTask=clone(S.tasks.find(x=>x.id===b.dataset.etask)); render() });
+  app.querySelectorAll('[data-etask]').forEach(b=>b.onclick=()=>{ editTask=clone(S.tasks.find(x=>x.id===b.dataset.etask)); render(); setTimeout(()=>{ const fm=document.getElementById('fTask'); (fm&&fm.closest('details')||fm)?.scrollIntoView({behavior:'smooth',block:'start'}); fm?.querySelector('[name=name]')?.focus({preventScroll:true}) },50) });
   const tkc=document.getElementById('tkCancel'); if(tkc) tkc.onclick=()=>{ editTask=null; render() };
+  const tbs=document.getElementById('tkBactSet'); if(tbs) tbs.onclick=e=>{ e.preventDefault(); go('impostazioni'); setTimeout(()=>document.getElementById('bacOn')?.scrollIntoView({block:'center'}),150) };
   const fTk=document.getElementById('fTask');
   if(fTk){ const k=document.getElementById('tkKind'), dv=document.getElementById('tkDaysV'), cal=document.getElementById('tkCal');
     const drawCal=()=>{ const sel=dv.value.split(',').map(Number).filter(d=>d>=1&&d<=31); cal.innerHTML=monthCal(sel); cal.querySelectorAll('[data-md]').forEach(b=>b.onclick=()=>{ const d=+b.dataset.md, cur=dv.value.split(',').map(Number).filter(x=>x>=1&&x<=31); dv.value=(cur.includes(d)?cur.filter(x=>x!==d):[...cur,d]).sort((a,b)=>a-b).join(','); drawCal() }) };
