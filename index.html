@@ -355,7 +355,7 @@ function handleErr(e){
 }
 
 async function initStore(){
-  lsLoad(); S.ready=true; render(); setTimeout(()=>migrateLinkedExp().then(async()=>{ if(!S.settings.expDedup1){ const n=await dedupeExpenses(); S.settings.expDedup1=true; await saveSettings(); if(n){ toast(L(`Tolte ${n} spese doppie`,`Removed ${n} duplicate expenses`)); render() } } }).catch(()=>{}),1500); setTimeout(()=>{ if(!feedEdit&&!routineEdit) genRoutines().catch(()=>{}) },1200);
+  lsLoad(); S.ready=true; gtRestore(); render(); setTimeout(()=>migrateLinkedExp().then(async()=>{ if(!S.settings.expDedup1){ const n=await dedupeExpenses(); S.settings.expDedup1=true; await saveSettings(); if(n){ toast(L(`Tolte ${n} spese doppie`,`Removed ${n} duplicate expenses`)); render() } } }).catch(()=>{}),1500); setTimeout(()=>{ if(!feedEdit&&!routineEdit) genRoutines().catch(()=>{}) },1200);
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&S.ready&&!feedEdit&&!routineEdit) genRoutines().catch(()=>{}) });
   try{
     if(!window.claude||!window.claude.use) return;
@@ -2005,7 +2005,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.31.2';
+const APP_VERSION='1.31.3';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2390,7 +2390,7 @@ const GUIDE=[
   <li><b>Report settimanale AI</b> (Pro): il commento dell'assistente sui dati della settimana, se l'hai attivato.</li></ul>`},
  {id:'test',i:'🧪',t:'Test e parametri',b:`<p>In <b>Parametri → Nuovo test</b> compila solo i valori che hai misurato. Gli altri lasciali vuoti: non contano come zero. Il segnaposto grigio mostra l'ultimo valore. Puoi usare la virgola.</p>
   <p>Puoi cambiare data e ora se inserisci un test fatto prima. In <b>Storico</b> modifichi (✎) o elimini (🗑, due tocchi) i test. Con la spunta <b>Aggiungi una voce al diario</b> il test compare anche nel Diario. ${L('Per misurare altro (iodio, stronzio, ORP…) crea un <b>parametro personalizzato</b> in Impostazioni → Range obiettivo: compare nel Nuovo test, nei grafici e in Home come gli altri.','To track something else (iodine, strontium, ORP…) create a <b>custom parameter</b> in Settings → Target ranges: it appears in New test, charts and Home like the others.')} Se hai compilato qualcosa e vuoi ripartire, <b>Annulla</b> svuota tutti i campi.</p>
-  <p>${L(`<b>🧪 Test guidato</b> (in alto nel Nuovo test): spunta cosa misuri e scegli il tuo kit (Salifert, Elos, Tropic Marin, Hanna…); la scelta viene ricordata. L'app ti guida un passaggio alla volta, con timer, suono e vibrazione alla fine delle attese. Durante un'attesa puoi passare a un altro test con i pulsanti in alto: i timer continuano. Alla fine inserisci la lettura (ml della siringa, gocce, valore della scala o del display) e l'app calcola il valore. <b>Conferma valore</b> per ogni test, poi <b>Fine</b> riporta tutti i valori nel Nuovo test: controlli e premi Salva. Con <b>Scarta test</b> togli un solo test, con <b>Annulla test</b> li annulli tutti; la ✕ chiude la guida e la ritrovi con <b>Riprendi test guidato</b>. Con la Pro, nei test a scala colori puoi fotografare la provetta e l'AI propone il valore, che confermi tu. Puoi sempre inserire i valori a mano come prima.`,`<b>🧪 Guided test</b> (top of New test): tick what you are measuring and choose your kit (Salifert, Elos, Tropic Marin, Hanna…); the choice is remembered. The app guides you one step at a time, with timers, sound and vibration when a wait ends. During a wait you can switch to another test with the buttons at the top: timers keep running. At the end enter the reading (syringe ml, drops, colour card or display value) and the app calculates the value. <b>Confirm value</b> for each test, then <b>Done</b> puts all values into New test: check and tap Save. <b>Discard test</b> removes one test, <b>Cancel test</b> cancels them all; ✕ closes the guide and you find it again with <b>Resume guided test</b>. With Pro, for colour-card tests you can photograph the vial and the AI suggests the value, which you confirm. You can always enter values by hand as before.`)}</p>
+  <p>${L(`<b>🧪 Test guidato</b> (in alto nel Nuovo test): spunta cosa misuri e scegli il tuo kit (Salifert, Elos, Tropic Marin, Hanna…); la scelta viene ricordata. L'app ti guida un passaggio alla volta, con timer, suono e vibrazione alla fine delle attese. Durante un'attesa puoi passare a un altro test con i pulsanti in alto: i timer continuano. Alla fine inserisci la lettura (ml della siringa, gocce, valore della scala o del display) e l'app calcola il valore. <b>Conferma valore</b> per ogni test, poi <b>Fine</b> riporta tutti i valori nel Nuovo test: controlli e premi Salva. Con <b>Scarta test</b> togli un solo test, con <b>Annulla test</b> li annulli tutti; la ✕ chiude la guida e la ritrovi con <b>Riprendi test guidato</b>. Con la Pro, nei test a scala colori puoi fotografare la provetta e l'AI propone il valore, che confermi tu. Puoi sempre inserire i valori a mano come prima.`,`<b>🧪 Guided test</b> (top of New test): tick what you are measuring and choose your kit (Salifert, Elos, Tropic Marin, Hanna…); the choice is remembered. The app guides you one step at a time, with timers, sound and vibration when a wait ends. During a wait you can switch to another test with the buttons at the top: timers keep running. At the end enter the reading (syringe ml, drops, colour card or display value) and the app calculates the value. <b>Confirm value</b> for each test, then <b>Done</b> puts all values into New test: check and tap Save. <b>Discard test</b> removes one test, <b>Cancel test</b> cancels them all; ✕ closes the guide and you find it again with <b>Resume guided test</b>. With Pro, for colour-card tests you can photograph the vial and the AI suggests the value, which you confirm. You can always enter values by hand as before.`)} Se chiudi l'app a metà, il test guidato in corso (passaggi, valori e timer) viene ripreso alla riapertura; lo stesso vale per i valori scritti nel Nuovo test e non ancora salvati. Si cancella quando salvi il test o lo annulli.</p>
   <p>In <b>Grafici</b> c'è un grafico per ogni parametro spuntato in Impostazioni, con la fascia verde del range. I pulsanti in alto cambiano il periodo. In fondo ci sono i consumi della triade e la storia delle dosi.</p>`},
  {id:'triade',i:'💧',t:'Triade e dosaggio',b:`<p>In <b>Impostazioni</b>, nei riquadri All In One e Balling, puoi scegliere il <b>prodotto dal catalogo</b>: i valori si compilano da soli, con la fonte indicata. Se il tuo prodotto non c'è, scegli <b>Altro</b>, scrivi marca e nome e inserisci i valori dell'etichetta.</p>
   <p>In <b>Menu → Dosaggio</b> scegli il metodo:</p>
@@ -3132,6 +3132,16 @@ function kitById(id){ return KITS.find(k=>k.id===id)||null }
 function kitsFor(p){ return KITS.filter(k=>k.param===p&&k.steps&&k.steps.length) }
 function myKit(p){ const id=(S.settings.myKits||{})[p]; return kitById(id)?id:'' }
 let GT=null, gtTimer=null, gtWake=null, testKits=null;
+const GT_KEY='reeflog.gtrun';
+function gtPersist(){ try{ const run=GT&&!GT.pick&&GT.list&&GT.list.length?{cur:GT.cur,list:GT.list.map(x=>({k:x.kit.id,i:x.i,inp:x.inp,done:x.done,val:x.val,nid:x.nid,tEnd:x.tEnd||null,tStep:x.tStep,rang:x.rang}))}:null;
+  const pre=testPrefill&&!editTest&&(Object.keys(testPrefill.v||{}).length||(testPrefill.note||'').trim())?testPrefill:null;
+  if(!run&&!pre){ localStorage.removeItem(GT_KEY); return } localStorage.setItem(GT_KEY,JSON.stringify({tank:curTank(),ts:Date.now(),run,pre,kits:testKits})) }catch(e){} }
+function gtRestore(){ try{ const j=JSON.parse(localStorage.getItem(GT_KEY)||'null'); if(!j) return; if(j.tank!==curTank()) return; if(Date.now()-j.ts>3*DAY){ localStorage.removeItem(GT_KEY); return }
+  if(j.pre&&!testPrefill) testPrefill=j.pre; if(j.kits&&!testKits) testKits=j.kits;
+  if(j.run&&!GT){ const list=j.run.list.map(x=>Object.assign({},x,{kit:kitById(x.k)})).filter(x=>x.kit); if(list.length){ GT={pick:false,cur:Math.min(j.run.cur||0,list.length-1),list}; const now=Date.now();
+      for(const t of list){ if(t.tEnd&&t.tEnd<=now&&!t.rang) t.rang=true } if(list.some(t=>t.tEnd&&t.tEnd>now)&&!gtTimer) gtTimer=setInterval(gtTick,1000);
+      setTimeout(()=>{ toast(L('Test guidato in corso ripristinato','Guided test in progress restored'),3000); gtShow() },400); return } }
+  if(j.pre) setTimeout(()=>toast(L('Hai un test non ancora salvato: lo trovi in Parametri → Nuovo test','You have an unsaved test: find it in Parameters → New test'),4500),600) }catch(e){} }
 function kitIcon(k){ if(k.method==='checker') return '📟'; const t=gtInputKind(k); return t==='ml'?'💉':(t==='drops'||t==='factor')?'💧':'🎨' }
 function kitKind(k){ const i=kitIcon(k); return i==='📟'?L('checker elettronico','electronic checker'):i==='💉'?L('titolazione con siringa','syringe titration'):i==='💧'?L('titolazione a gocce','drop titration'):L('scala colori','colour card') }
 function gtVars(f){ return [...new Set((f||'').match(/[A-Za-z_][A-Za-z_0-9]*/g)||[])] }
@@ -3163,9 +3173,9 @@ async function gtShow(){ let g=document.getElementById('gt'); if(!g){ g=document
   g.classList.remove('hide'); document.body.style.overflow='hidden';
   try{ if(navigator.wakeLock&&!gtWake) gtWake=await navigator.wakeLock.request('screen') }catch(e){} gtRender() }
 function gtHide(){ const g=document.getElementById('gt'); if(g){ g.classList.add('hide'); g.innerHTML='' } document.body.style.overflow=''; try{ gtWake&&gtWake.release() }catch(e){} gtWake=null; render() }
-function gtCancel(){ if(GT&&GT.list) for(const x of GT.list) if(x.tEnd&&x.tEnd>Date.now()) gtNotif(x,false); GT=null; testKits=null; gtHide(); toast(L('Test guidato annullato','Guided test cancelled')) }
+function gtCancel(){ if(GT&&GT.list) for(const x of GT.list) if(x.tEnd&&x.tEnd>Date.now()) gtNotif(x,false); GT=null; testKits=null; testPrefill=null; try{ localStorage.removeItem(GT_KEY) }catch(e){} gtHide(); toast(L('Test guidato annullato','Guided test cancelled')) }
 function gtStart(){ if(!GT||!GT.list) GT={pick:true,list:[],cur:0}; gtShow() }
-function gtRender(){ const g=document.getElementById('gt'); if(!g||!GT) return; const now=Date.now();
+function gtRender(){ gtPersist(); const g=document.getElementById('gt'); if(!g||!GT) return; const now=Date.now();
   let h=`<div class="top"><div style="flex:1"><b>🧪 ${L('Test guidato','Guided test')}</b></div>${GT.pick?'':`<button class="btn sm sec" data-a="cancel">${L('Annulla test','Cancel test')}</button>`}<button class="btn sm sec" data-a="close" title="${L('Chiudi (la sessione resta)','Close (session is kept)')}">✕</button></div><div style="flex:1;overflow:auto;padding-bottom:16px">`;
   if(GT.pick){
     const my=S.settings.myKits||{};
@@ -3233,9 +3243,9 @@ function gtBind(g){
       testKits=Object.assign(testKits||{},kits); const pre=L('Test guidato','Guided test')+': ', old=(testPrefill&&testPrefill.note)||'';
       const auto=pre+KIT_ORDER.filter(q=>testKits[q]&&kitById(testKits[q])).map(q=>kitById(testKits[q]).brand+' '+P[q].n).join(', ');
       testPrefill={ts:(testPrefill&&testPrefill.ts)||Date.now(),v,note:(!old||old.startsWith(pre))?auto:old};
-      for(const x of GT.list) if(x.tEnd&&x.tEnd>Date.now()) gtNotif(x,false); GT=null; gtHide(); go('param-nuovo'); toast(L('Controlla i valori e premi Salva','Check the values and tap Save')); return }
+      for(const x of GT.list) if(x.tEnd&&x.tEnd>Date.now()) gtNotif(x,false); GT=null; gtPersist(); gtHide(); go('param-nuovo'); toast(L('Controlla i valori e premi Salva','Check the values and tap Save')); return }
   });
-  g.addEventListener('input',e=>{ const el=e.target; if(!GT||!el.dataset.gi) return; const t=GT.list[GT.cur]; t.inp[el.dataset.gi]=num(el.value); const r=document.getElementById('gtRes'); if(r) r.innerHTML=gtResHtml(t);
+  g.addEventListener('input',e=>{ const el=e.target; if(!GT||!el.dataset.gi) return; const t=GT.list[GT.cur]; t.inp[el.dataset.gi]=num(el.value); gtPersist(); const r=document.getElementById('gtRes'); if(r) r.innerHTML=gtResHtml(t);
     g.querySelectorAll('[data-cv]').forEach(c=>c.classList.toggle('on',num(el.value)===+c.dataset.cv)) });
 }
 const KIT_COLORS={'tropicmarin-no2':'da quasi incolore (0) a rosa chiaro, rosa, magenta e viola scuro (2,0)','tropicmarin-no3':'da quasi incolore (0,5) a rosa chiaro, malva, magenta e viola scuro (50)','tropicmarin-no2-pro':'da quasi incolore a rosa, magenta e viola scuro','tropicmarin-no3-pro':'da quasi incolore a rosa, magenta e viola scuro','elos-nh4':'da giallo-arancio (0,0) a giallo-verde (0,1), verde (0,5) e verde scuro (1,0)'};
@@ -3752,14 +3762,15 @@ function bind(){
 
   const fT=document.getElementById('fTest');
   const tc=document.getElementById('testClear'); if(fT&&tc){ const chk=()=>tc.classList.toggle('hide',!Object.keys(P).some(q=>(fT.elements[q]?.value||'').trim())&&!(fT.elements.note?.value||'').trim()); fT.addEventListener('input',chk);
-    tc.onclick=()=>{ testPrefill=null; testKits=null; render(); toast(L('Campi svuotati','Fields cleared')) } }
+    tc.onclick=()=>{ testPrefill=null; testKits=null; gtPersist(); render(); toast(L('Campi svuotati','Fields cleared')) } }
+  if(fT&&!editTest) fT.addEventListener('input',()=>{ const v={}; for(const q of Object.keys(P)){ const n=num(fT.elements[q]?.value); if(n!=null) v[q]=n } testPrefill=Object.assign({},testPrefill||{},{ts:(testPrefill&&testPrefill.ts)||Date.now(),v,note:fT.elements.note?.value||''}); gtPersist() });
   if(fT) fT.onsubmit=async e=>{ e.preventDefault(); const o=formVals(fT); const v={};
     for(const p of Object.keys(P)){ const n=num(o[p]); if(n!=null) v[p]=n }
     if(!Object.keys(v).length){ toast('Inserisci almeno un valore'); return }
     const item={id:editTest?.id||uid(),ts:fromInput(o.ts),v,note:(o.note||'').trim()};
     if(!editTest&&testKits){ const kk={}; for(const q in testKits) if(v[q]!=null) kk[q]=testKits[q]; if(Object.keys(kk).length) item.kits=kk }
     if(await saveItem('tests',item)){ const wasEdit=!!editTest; if(!editTest) await autoDone('test',item.ts);
-      if(!wasEdit&&o.dia){ const names=Object.keys(v).map(k=>P[k].n).join(', '); await saveItem('events',{id:uid(),ts:item.ts,type:'note',note:(o.dnote||'').trim()||('Test fatti: '+names)}) } editTest=null; testPrefill=null; if(!wasEdit) testKits=null; toast(wasEdit?'Test modificato':'Test salvato'); if(wasEdit) go('param-storico'); else render() } };
+      if(!wasEdit&&o.dia){ const names=Object.keys(v).map(k=>P[k].n).join(', '); await saveItem('events',{id:uid(),ts:item.ts,type:'note',note:(o.dnote||'').trim()||('Test fatti: '+names)}) } editTest=null; testPrefill=null; if(!wasEdit) testKits=null; gtPersist(); toast(wasEdit?'Test modificato':'Test salvato'); if(wasEdit) go('param-storico'); else render() } };
 
   const fD=document.getElementById('fDose');
   if(fD) fD.onsubmit=async e=>{ e.preventDefault(); const o=formVals(fD);
