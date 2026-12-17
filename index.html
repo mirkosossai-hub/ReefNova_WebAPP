@@ -355,7 +355,7 @@ function handleErr(e){
 }
 
 async function initStore(){
-  lsLoad(); S.ready=true; gtRestore(); render(); setTimeout(()=>migrateLinkedExp().then(async()=>{ if(!S.settings.expDedup1){ const n=await dedupeExpenses(); S.settings.expDedup1=true; await saveSettings(); if(n){ toast(L(`Tolte ${n} spese doppie`,`Removed ${n} duplicate expenses`)); render() } } }).catch(()=>{}),1500); setTimeout(()=>{ if(!feedEdit&&!routineEdit) genRoutines().catch(()=>{}) },1200);
+  lsLoad(); S.ready=true; gtRestore(); render(); setTimeout(()=>proCodeCheck(),4000); setTimeout(()=>migrateLinkedExp().then(async()=>{ if(!S.settings.expDedup1){ const n=await dedupeExpenses(); S.settings.expDedup1=true; await saveSettings(); if(n){ toast(L(`Tolte ${n} spese doppie`,`Removed ${n} duplicate expenses`)); render() } } }).catch(()=>{}),1500); setTimeout(()=>{ if(!feedEdit&&!routineEdit) genRoutines().catch(()=>{}) },1200);
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&S.ready&&!feedEdit&&!routineEdit) genRoutines().catch(()=>{}) });
   try{
     if(!window.claude||!window.claude.use) return;
@@ -2005,7 +2005,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.31.4';
+const APP_VERSION='1.32.0';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2021,6 +2021,20 @@ function aiKey(){ return lsGet('reeflog.aikey')||'' }
 function aiCode(){ return (lsGet('reeflog.aicode')||'').trim().toUpperCase() }
 function aiReady(){ return !!(aiKey()||aiCode()) }
 function aiProxyUrl(){ return SB_URL+'/functions/v1/ai-proxy' }
+// codice tester: lo verifica il server; se valido attiva Pro e AI su questo dispositivo
+async function proCodePing(code){ let r,j; try{ r=await fetch(aiProxyUrl(),{method:'POST',headers:{'content-type':'application/json','x-reef-code':code},body:JSON.stringify({ping:true,messages:[{role:'user',content:'ping'}],max_tokens:1})}) }catch(e){ return 'net' }
+  try{ j=await r.json() }catch(e){ j=null } const t=j&&j.error&&j.error.type||'';
+  if(t==='reef_code'||r.status===401) return 'bad'; if(r.ok||t==='reef_limit'||r.status===429||r.status===400) return 'ok'; return r.status>=500?'net':'ok' }
+async function proCodeActivate(raw){ const code=String(raw||'').trim().toUpperCase(); if(!code) return toast(L('Inserisci il codice','Enter the code'));
+  const res=await proCodePing(code); if(res==='bad') return toast(L('Codice non valido o disattivato','Invalid or disabled code'));
+  if(res==='net') return toast(L('Connessione assente: riprova quando sei online','No connection: try again when online'));
+  lsSet('reeflog.aicode',code); lsSet('reeflog.pro','1'); lsSet('reeflog.procode','1'); lsSet('reeflog.procheck',String(Date.now())); toast(L('Codice attivato: Pro e AI sbloccati ✓','Code activated: Pro and AI unlocked ✓'),3500); render() }
+async function proCodeCheck(){ if(lsGet('reeflog.procode')!=='1'||devMode()) return; const last=+lsGet('reeflog.procheck')||0; if(Date.now()-last<DAY) return; const c=aiCode(); if(!c) return;
+  const res=await proCodePing(c); if(res==='net') return; lsSet('reeflog.procheck',String(Date.now()));
+  if(res==='bad'){ lsSet('reeflog.pro',null); lsSet('reeflog.procode',null); lsSet('reeflog.aicode',null); toast(L('Il codice tester non è più attivo: Pro disattivato','The tester code is no longer active: Pro turned off'),5000); render() } }
+function vProCode(){ if(isPro()||devMode()) return '';
+  return `<div class="card"><h2>🔑 ${L('Codice tester','Tester code')}</h2><div class="small mut">${L('Se hai ricevuto un codice per provare ReefNova Pro, incollalo qui: sblocca le funzioni Pro e l\'assistente AI su questo telefono.','If you received a code to try ReefNova Pro, paste it here: it unlocks the Pro features and the AI assistant on this phone.')}</div>
+    <div class="row" style="margin-top:8px;align-items:center"><input id="proCodeIn" autocomplete="off" autocapitalize="characters" placeholder="ES. MARIO-7K4QX" style="flex:1;text-transform:uppercase"><button class="btn" id="proCodeGo">${L('Attiva','Activate')}</button></div></div>` }
 function aiModel(){ const c=aiCfg(); return c.model||AI_PROVIDERS[c.provider].model }
 function aiUsage(){ try{ return JSON.parse(lsGet('reeflog.aiusage')||'{"in":0,"out":0,"n":0}') }catch(e){ return {in:0,out:0,n:0} } }
 function aiCost(u){ const p=AI_PROVIDERS[aiCfg().provider].price; return (u.in*p[0]+u.out*p[1])/1e6 }
@@ -2263,7 +2277,7 @@ function bindAI(){
   const dv=document.getElementById('verTap'); if(dv) dv.onclick=()=>{ dv._n=(dv._n||0)+1; if(dv._n>=7&&!devMode()){ lsSet('reeflog.dev','1'); toast('Modalità sviluppatore attivata'); render() } else if(dv._n>=3&&dv._n<7&&!devMode()) toast(`Ancora ${7-dv._n} tocchi`) };
   const pr=document.getElementById('aiPro'); if(pr) pr.onchange=async()=>{ const was=curTank(); lsSet('reeflog.pro',pr.checked?'1':null); if(!pr.checked&&was!=='main'){ try{ localStorage.setItem('reeflog.curTank','main') }catch(e){} lsLoad(); await loadPhotos(); aiLoad() } toast(pr.checked?'Pro attivo (sviluppatore)':'Pro disattivato'); render(); scheduleNotif() };
   const ky=document.getElementById('aiKeySave'); if(ky) ky.onclick=()=>{ const v=document.getElementById('aiKeyIn').value.trim(); lsSet('reeflog.aikey',v||null); const mdl=document.getElementById('aiModelIn').value.trim(); lsSet('reeflog.aicfg',JSON.stringify(Object.assign(aiCfg(),{model:mdl}))); toast(v?'Chiave salvata su questo dispositivo':'Chiave rimossa'); render() };
-  const cs=document.getElementById('aiCodeSave'); if(cs) cs.onclick=()=>{ const v=document.getElementById('aiCodeIn').value.trim().toUpperCase(); lsSet('reeflog.aicode',v||null); toast(v?'Codice salvato su questo dispositivo':'Codice rimosso'); render() };
+  const cs=document.getElementById('aiCodeSave'); if(cs) cs.onclick=async()=>{ const v=document.getElementById('aiCodeIn').value.trim().toUpperCase(); if(!v&&lsGet('reeflog.procode')==='1'){ lsSet('reeflog.aicode',null); lsSet('reeflog.pro',null); lsSet('reeflog.procode',null); toast(L('Codice rimosso: Pro disattivato','Code removed: Pro turned off')); return render() } if(v&&lsGet('reeflog.procode')==='1'&&v!==aiCode()) return proCodeActivate(v); lsSet('reeflog.aicode',v||null); toast(v?'Codice salvato su questo dispositivo':'Codice rimosso'); render() };
   const kd=document.getElementById('aiKeyDel'); if(kd) kd.onclick=()=>{ lsSet('reeflog.aikey',null); toast('Chiave personale rimossa: ora si usa il codice'); render() };
   const kt=document.getElementById('aiKeyTest'); if(kt) kt.onclick=async()=>{ kt.disabled=true; kt.textContent='Verifica…'; try{ const ci=document.getElementById('aiCodeIn'); const cv=ci?ci.value.trim().toUpperCase():''; if(cv&&cv!==aiCode()) lsSet('reeflog.aicode',cv); const ki=document.getElementById('aiKeyIn'); const key=ki?ki.value.trim():''; if(key&&key!==aiKey()) lsSet('reeflog.aikey',key); await aiCall([{role:'user',content:[{type:'text',text:'Rispondi solo: OK'}]}]); toast('Connessione riuscita ✓') }catch(e){ toast(e.message) } render() };
   const ur=document.getElementById('aiUsageReset'); if(ur) ur.onclick=()=>{ lsSet('reeflog.aiusage',null); render() };
@@ -2439,7 +2453,7 @@ const GUIDE=[
  {id:'ai',i:'✨',t:'Assistente AI (Pro)',b:`<p>L'assistente è una chat che <b>conosce la tua vasca</b>: legge test, consumi, dosi, cambi d'acqua, scadenze e animali, e risponde sui tuoi numeri. Lo apri da <b>Menu → Assistente AI</b>, dal riquadro del dosaggio in Home o da una foto aperta (<b>✨ Analizza</b>).</p>
   <ul><li>Domande libere, per esempio "Perché il KH scende?" o "Posso inserire un nuovo corallo?".</li><li><b>Foto</b>: allega una foto con 📷 per un parere su alghe, cyano, dinoflagellati o coralli. Una foto non basta per una diagnosi certa.</li><li><b>Azioni</b>: l'assistente può proporre di aggiungere una nota, una scadenza, un test letto da una foto o una nuova dose. Non fa nulla senza il tuo <b>Conferma</b>.</li><li>${L('<b>👍 / 👎</b>: sotto ogni risposta. Con 👎 scegli cosa non va e si apre una mail per lo sviluppatore con domanda e risposta, così l\'assistente può essere corretto.','<b>👍 / 👎</b>: under every answer. With 👎 you pick what is wrong and an email for the developer opens with the question and answer, so the assistant can be corrected.')}</li></ul>
   <p><b>Altre funzioni Pro</b>: in Parametri → Nuovo test, <b>✨ Leggi da foto</b> compila il modulo dalla foto del display del checker, della provetta o di un referto (controlla sempre i valori prima di salvare). Nella scheda di un animale, <b>✨ Riconosci dalla foto</b> propone nome, specie e note di compatibilità. Il <b>report settimanale</b> si attiva in Impostazioni: ogni settimana, nel giorno scelto, all'apertura dell'app viene preparato un riepilogo che trovi in Home e in Menu.</p>
-  <p><b>Per attivarlo</b> inserisci il <b>codice di accesso</b> in Impostazioni → Assistente AI e premi <b>Prova connessione</b>. Ogni codice ha un numero massimo di richieste al giorno; se lo raggiungi, l'assistente torna disponibile il giorno dopo.</p>
+  <p><b>Per attivarlo</b> incolla il <b>codice tester</b> che hai ricevuto in Impostazioni → <b>🔑 Codice tester</b> e premi <b>Attiva</b>: si sbloccano le funzioni Pro e l'assistente. Se il codice viene disattivato, il Pro si spegne da solo entro un giorno. Ogni codice ha un numero massimo di richieste al giorno; se lo raggiungi, l'assistente torna disponibile il giorno dopo.</p>
   <p>Le risposte possono contenere errori: verifica sempre prima di intervenire. È una funzione del piano Pro; quando la usi, i dati della vasca vengono inviati al fornitore dell'AI solo per elaborare la risposta.</p>`},
  {id:'scorte',i:'📦',t:'Scorte e consumabili',b:`<p>In <b>Menu → Scorte e consumabili</b> registri i prodotti con la quantità attuale. L'app la fa scendere da sola:</p>
   <ul><li><b>All In One e Balling</b>: in base alle dosi registrate;</li><li><b>Sale</b>: in base ai litri dei cambi d'acqua (grammi per litro impostabili, predefinito 36);</li><li><b>Reagenti</b>: un test in meno per ogni misura di quel parametro;</li><li><b>Altro</b> (carbone, resine, calze filtranti…): scegli l'unità di misura (pz, ml, L, g, kg, mg) e, se vuoi, collega una manutenzione con la quantità usata ogni volta. Ad esempio carbone, 100 ml a ogni «Cambio carbone» ogni 30 giorni: quando segni il cambio come fatto, la scorta scende da sola. Se non lo colleghi, usa <b>Ho usato…</b> per scalare a mano.</li><li><b>Cibo</b> (tipo Altro, «Si consuma con: Alimentazione»): scende con i pasti registrati con lo stesso nome. Se per quel cibo c'è una <b>routine</b>, i giorni rimasti si calcolano dalla routine (es. 0,5 ml ogni 2 giorni = 0,25 ml al giorno).</li></ul>
@@ -2588,7 +2602,7 @@ function vNotif(){
   }
   return h+`</div>`;
 }
-function bindNotif(){ bindWidgetCfg();
+function bindNotif(){ bindWidgetCfg(); const pcg=document.getElementById('proCodeGo'); if(pcg) pcg.onclick=async()=>{ pcg.disabled=true; pcg.textContent='…'; await proCodeActivate(document.getElementById('proCodeIn').value); const b=document.getElementById('proCodeGo'); if(b){ b.disabled=false; b.textContent=L('Attiva','Activate') } };
   const on=document.getElementById('nOn'); if(!on) return; const LN=LNp();
   on.onchange=async()=>{
     if(on.checked){ let p=await LN.checkPermissions(); if(p.display!=='granted') p=await LN.requestPermissions();
@@ -3432,7 +3446,7 @@ function vDiario(){
 
 function vSet(){
   const s=S.settings;
-  let h=langCard()+vAISettings()+vNotif()+vWidgetCfg()+`<form id="fSet"><div class="card"><h2>Tu</h2><div class="f"><label>Il tuo nome (per il saluto in Home, vale per tutte le vasche)</label><input name="uname" placeholder="es. Mirko" value="${esc(userName())}"></div></div><div class="card"><h2>Vasca</h2>
+  let h=langCard()+vProCode()+vAISettings()+vNotif()+vWidgetCfg()+`<form id="fSet"><div class="card"><h2>Tu</h2><div class="f"><label>Il tuo nome (per il saluto in Home, vale per tutte le vasche)</label><input name="uname" placeholder="es. Mirko" value="${esc(userName())}"></div></div><div class="card"><h2>Vasca</h2>
     <div class="f" style="margin-bottom:8px"><label>${L('Nome della vasca','Tank name')}</label><input name="tankNameIn" maxlength="40" value="${esc(tankName())}"></div>
     <div class="row"><div class="f"><label>Volume netto d'acqua (L)</label><input name="volume" inputmode="decimal" placeholder="es. 200" value="${esc(String(s.volume??'').replace('.',','))}"></div><div class="f"><label>${L('Volume lordo (L)','Gross volume (L)')}</label><input name="volGross" inputmode="decimal" placeholder="${L('facoltativo','optional')}" value="${esc(String(s.volGross??'').replace('.',','))}"></div></div>
     <div class="small mut" style="margin-top:4px">Volume reale (vasca + sump, tolte rocce e sabbia). Influisce su tutti i calcoli.</div><div class="small mut" style="margin-top:2px">${L('Il volume lordo (la capienza della vasca) è facoltativo: serve solo per il badge del forum.','The gross volume (tank capacity) is optional: it is only used for the forum badge.')}</div></div>
