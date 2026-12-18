@@ -621,7 +621,7 @@ function phTargetSheet(title,cb,opt){ opt=opt||{}; const cs=lvAlive().filter(isC
     ${row('','<span style="font-size:22px">🏝</span>',L('Vasca','Tank'),null,true)}
     ${al.length?`<div class="small mut" style="margin:8px 0 4px">${L('Album','Albums')}</div>`+al.map(a=>row('a:'+a.id,'<span style="font-size:22px">📁</span>',esc(a.name),S.photos.filter(p=>p.alb===a.id).length)).join(''):''}
     ${cs.length?`<div class="small mut" style="margin:8px 0 4px">${L('Coralli','Corals')}</div>`+cs.map(x=>{ const th=lvThumb(x); return row(x.id,th?`<img src="${th}" style="width:36px;height:36px;border-radius:8px;object-fit:cover">`:'<span style="font-size:22px">🪸</span>',esc(x.name),corPhotos(x.id).length) }).join(''):''}
-    <div class="row" style="margin-top:8px;gap:6px"><input id="phNewAlb" maxlength="40" placeholder="${L('Nuovo album, es. Proliferazione batterica','New album, e.g. Bacterial bloom')}" style="flex:1"><button class="btn sec" data-pt="new">＋ ${L('Crea','Create')}</button></div>
+    <div class="row" style="margin-top:8px;gap:6px"><input id="phNewAlb" maxlength="40" placeholder="${L('Nome album','Album name')}" style="flex:1"><button class="btn sec" data-pt="new">＋ ${L('Crea','Create')}</button></div>
     <button class="btn sec" data-pt="x" style="width:100%;margin-top:8px">${L('Annulla','Cancel')}</button></div>`;
   m.onclick=e=>{ if(e.target===m) m.remove() };
   m.querySelectorAll('[data-pt]').forEach(b=>b.onclick=async()=>{ let v=b.dataset.pt; if(v==='x'){ m.remove(); return }
@@ -859,7 +859,7 @@ function vFoto(){
     <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="keepOrig" ${S.settings.keepOrig?'checked':''} style="width:auto;margin-right:6px">🗂 ${L('Conserva l\'originale delle foto modificate, per poter riaprire e cambiare le modifiche (occupa circa il doppio)','Keep the original of edited photos, so edits can be reopened and changed (takes about twice the space)')}</label>
     <div class="small mut" style="margin-top:6px">Le foto restano su questo telefono (ridotte a 1600 px). Per salvarle altrove usa il backup con foto in Impostazioni.</div>
     ${S.photos.length?`<div class="chips" style="margin-top:10px">${[['all',L('Tutte','All')],['tank','🏝 '+L('Vasca','Tank')],...albums().map(a=>['a:'+a.id,'📁 '+esc(a.name)]),...cids.map(id=>['c:'+id,'🪸 '+esc((S.livestock.find(x=>x.id===id)||{}).name||'')])].map(([k,l])=>`<button class="chip ${phFilt===k?'on':''}" data-phf="${k}">${l}</button>`).join('')}<button class="chip" id="albNewBtn">＋ ${L('Album','Album')}</button></div>`:''}
-    ${albNew?`<div class="row" style="margin-top:8px;gap:6px"><input id="albNewIn" maxlength="40" placeholder="${L('Nome, es. Proliferazione batterica','Name, e.g. Bacterial bloom')}" style="flex:1"><button class="btn" id="albNewOk">${L('Crea','Create')}</button><button class="btn sec" id="albNewNo">✕</button></div>`:''}
+    ${albNew?`<div class="row" style="margin-top:8px;gap:6px"><input id="albNewIn" maxlength="40" placeholder="${L('Nome album','Album name')}" style="flex:1"><button class="btn" id="albNewOk">${L('Crea','Create')}</button><button class="btn sec" id="albNewNo">✕</button></div>`:''}
     ${curAlb?`<div class="row" style="margin-top:8px;align-items:center;gap:6px"><span class="small mut" style="flex:1">📁 ${esc(curAlb.name)} · ${PL.length} ${L('foto','photos')}</span><button class="btn sm sec" id="albRen">✏️ ${L('Rinomina','Rename')}</button><button class="btn sm sec" id="albDel">🗑 ${L('Elimina album','Delete album')}</button></div>`:''}</div>`;
   if(S.photos.length&&!PL.length) return h+`<div class="card mut small">${curAlb?L('Album vuoto: usa ☑ Seleziona per spostarci delle foto, oppure aggiungi una foto mentre l\'album è aperto.','Empty album: use ☑ Select to move photos here, or add a photo while the album is open.'):L('Nessuna foto qui.','No photos here.')}</div>`;
   if(!S.photos.length) return h+`<div class="card mut small">Ancora nessuna foto. Scattane una oggi: tra qualche settimana sarà bello confrontarla.</div>`;
@@ -2026,7 +2026,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.33.0';
+const APP_VERSION='1.33.1';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
