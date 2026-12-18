@@ -605,27 +605,39 @@ function buildIcs(){
 }
 
 /* ---------- Foto (IndexedDB, solo su questo dispositivo) ---------- */
-S.photos=[]; let photoSel=null, shotPick=false, phFilt='all', phTarget=null;
+S.photos=[]; let photoSel=null, shotPick=false, phFilt='all', phTarget=null, phMove=null, albNew=false;
 const LV_CORAL=['sps','lps','soft']; function isCoral(x){ return !!x&&LV_CORAL.includes(x.cat) }
 function corOf(p){ return p&&p.cor?S.livestock.find(x=>x.id===p.cor)||null:null }
 function corPhotos(id){ return S.photos.filter(p=>p.cor===id) }
-function phList(){ if(phFilt==='tank') return S.photos.filter(p=>!corOf(p)); if(phFilt.startsWith('c:')){ const id=phFilt.slice(2); return S.photos.filter(p=>p.cor===id) } return S.photos }
-function pickPhotoTarget(){
-  const cs=lvAlive().filter(isCoral); if(!cs.length){ phTarget=null; document.getElementById('photoIn').click(); return }
+function albums(){ return S.settings.albums||(S.settings.albums=[]) }
+function albOf(p){ return p&&p.alb?albums().find(a=>a.id===p.alb)||null:null }
+function phWhere(p){ const c=corOf(p), a=albOf(p); return c?'🪸 '+esc(c.name):a?'📁 '+esc(a.name):'' }
+async function phMoveTo(ids,target){ for(const id of ids){ const r=await getPhoto(id); if(!r) continue; delete r.cor; delete r.alb; if(target&&target.startsWith('a:')) r.alb=target.slice(2); else if(target) r.cor=target; await putPhoto(r) } await loadPhotos() }
+function phTargetSheet(title,cb,opt){ opt=opt||{}; const cs=lvAlive().filter(isCoral), al=albums();
   const m=document.createElement('div'); m.id='phPick'; m.style.cssText='position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center';
-  m.innerHTML=`<div style="background:var(--card);width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:14px;max-height:75vh;overflow:auto"><h2 style="margin:0 0 4px">${L('Di cosa è la foto?','What is the photo of?')}</h2>
-    <div class="small mut" style="margin-bottom:10px">${L('Le foto di un corallo restano anche nella galleria della vasca.','Coral photos also stay in the tank gallery.')}</div>
-    <button class="btn" data-pt="" style="width:100%;margin-bottom:8px">🏝 ${L('Vasca','Tank')}</button>
-    ${cs.map(x=>{ const th=lvThumb(x); return `<button class="btn sec" data-pt="${x.id}" style="width:100%;margin-bottom:6px;display:flex;align-items:center;gap:10px;text-align:left">${th?`<img src="${th}" style="width:36px;height:36px;border-radius:8px;object-fit:cover">`:'<span style="font-size:22px">🪸</span>'}<span>${esc(x.name)}</span><span class="mut small" style="margin-left:auto">${corPhotos(x.id).length} 📷</span></button>` }).join('')}
-    <button class="btn sec" data-pt="x" style="width:100%;margin-top:4px">${L('Annulla','Cancel')}</button></div>`;
+  const row=(v,ic,name,n,prim)=>`<button class="btn ${prim?'':'sec'}" data-pt="${v}" style="width:100%;margin-bottom:6px;display:flex;align-items:center;gap:10px;text-align:left">${ic}<span>${name}</span>${n!=null?`<span class="mut small" style="margin-left:auto">${n} 📷</span>`:''}</button>`;
+  m.innerHTML=`<div style="background:var(--card);width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:14px;max-height:75vh;overflow:auto"><h2 style="margin:0 0 4px">${title}</h2>
+    ${opt.hint?`<div class="small mut" style="margin-bottom:10px">${opt.hint}</div>`:''}
+    ${row('','<span style="font-size:22px">🏝</span>',L('Vasca','Tank'),null,true)}
+    ${al.length?`<div class="small mut" style="margin:8px 0 4px">${L('Album','Albums')}</div>`+al.map(a=>row('a:'+a.id,'<span style="font-size:22px">📁</span>',esc(a.name),S.photos.filter(p=>p.alb===a.id).length)).join(''):''}
+    ${cs.length?`<div class="small mut" style="margin:8px 0 4px">${L('Coralli','Corals')}</div>`+cs.map(x=>{ const th=lvThumb(x); return row(x.id,th?`<img src="${th}" style="width:36px;height:36px;border-radius:8px;object-fit:cover">`:'<span style="font-size:22px">🪸</span>',esc(x.name),corPhotos(x.id).length) }).join(''):''}
+    <div class="row" style="margin-top:8px;gap:6px"><input id="phNewAlb" maxlength="40" placeholder="${L('Nuovo album, es. Proliferazione batterica','New album, e.g. Bacterial bloom')}" style="flex:1"><button class="btn sec" data-pt="new">＋ ${L('Crea','Create')}</button></div>
+    <button class="btn sec" data-pt="x" style="width:100%;margin-top:8px">${L('Annulla','Cancel')}</button></div>`;
   m.onclick=e=>{ if(e.target===m) m.remove() };
-  m.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{ const v=b.dataset.pt; m.remove(); if(v==='x') return; phTarget=v||null; document.getElementById('photoIn').click() });
-  document.body.appendChild(m);
+  m.querySelectorAll('[data-pt]').forEach(b=>b.onclick=async()=>{ let v=b.dataset.pt; if(v==='x'){ m.remove(); return }
+    if(v==='new'){ const n=(document.getElementById('phNewAlb').value||'').trim(); if(!n){ document.getElementById('phNewAlb').focus(); return } const a={id:uid(),name:n}; albums().push(a); await saveSettings(); v='a:'+a.id }
+    m.remove(); cb(v) });
+  document.body.appendChild(m) }
+function phList(){ if(phFilt==='tank') return S.photos.filter(p=>!corOf(p)&&!albOf(p)); if(phFilt.startsWith('c:')){ const id=phFilt.slice(2); return S.photos.filter(p=>p.cor===id) } if(phFilt.startsWith('a:')){ const id=phFilt.slice(2); return S.photos.filter(p=>p.alb===id) } return S.photos }
+function pickPhotoTarget(){
+  if(!lvAlive().some(isCoral)&&!albums().length){ phTarget=phFilt.startsWith('a:')?phFilt:null; document.getElementById('photoIn').click(); return }
+  if(phFilt.startsWith('a:')||phFilt.startsWith('c:')){ phTarget=phFilt.startsWith('a:')?phFilt:phFilt.slice(2); document.getElementById('photoIn').click(); return }
+  phTargetSheet(L('Dove metti la foto?','Where does the photo go?'),v=>{ phTarget=v||null; document.getElementById('photoIn').click() },{hint:L('Le foto di album e coralli compaiono anche in «Tutte».','Album and coral photos also appear in «All».')})
 } // null = modalità normale, array = selezione per confronto
 let _pdb=null;
 function pdb(){ if(_pdb) return _pdb; _pdb=new Promise((res,rej)=>{ try{ const r=indexedDB.open('reeflog-photos',1); r.onupgradeneeded=()=>r.result.createObjectStore('photos',{keyPath:'id'}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error) }catch(e){ rej(e) } }); return _pdb }
 async function ptx(mode,fn){ const db=await pdb(); return new Promise((res,rej)=>{ const tx=db.transaction('photos',mode); const st=tx.objectStore('photos'); const out=fn(st); tx.oncomplete=()=>res(out instanceof IDBRequest?out.result:out); tx.onerror=()=>rej(tx.error) }) }
-async function loadPhotos(){ try{ const all=await ptx('readonly',st=>st.getAll()); const ct=curTank(); const m=(all||[]).filter(p=>(p.tank||'main')===ct).map(p=>({id:p.id,ts:p.ts,note:p.note||'',thumb:p.thumb,lv:p.lv||null,cor:p.cor||null})).sort((a,b)=>b.ts-a.ts); S.photos=m.filter(p=>!p.lv); S.lvPhotos={}; for(const p of m) if(p.lv) S.lvPhotos[p.id]=p }catch(e){ S.photos=[]; S.lvPhotos={} } }
+async function loadPhotos(){ try{ const all=await ptx('readonly',st=>st.getAll()); const ct=curTank(); const m=(all||[]).filter(p=>(p.tank||'main')===ct).map(p=>({id:p.id,ts:p.ts,note:p.note||'',thumb:p.thumb,lv:p.lv||null,cor:p.cor||null,alb:p.alb||null})).sort((a,b)=>b.ts-a.ts); S.photos=m.filter(p=>!p.lv); S.lvPhotos={}; for(const p of m) if(p.lv) S.lvPhotos[p.id]=p }catch(e){ S.photos=[]; S.lvPhotos={} } }
 function allPhotoMetas(){ return [...S.photos,...Object.values(S.lvPhotos)] }
 async function getPhoto(id){ return ptx('readonly',st=>st.get(id)) }
 async function putPhoto(rec,quiet){ if(!rec.tank) rec.tank=curTank(); await ptx('readwrite',st=>st.put(rec)); if(!quiet) enqueue('photos',rec.id,'put') }
@@ -664,7 +676,10 @@ async function photoDownload(meta){ const r=await getPhoto(meta.id); if(!r||!r.b
   const d=new Date(r.ts), ymd=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'), c=corOf(r);
   const fn=('reefnova-'+ymd+'-'+(c?c.name:tankName())).replace(/[^A-Za-z0-9 ._-]+/g,'').replace(/\s+/g,'-').toLowerCase()+'-'+r.id.slice(-4)+'.jpg';
   const C=CAP(), FS=C&&((C.Plugins&&C.Plugins.Filesystem)||(C.registerPlugin&&C.registerPlugin('Filesystem')));
-  if(FS){ try{ const b64=await new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result).split(',')[1]); fr.readAsDataURL(r.blob) });
+  const RW=C&&((C.Plugins&&C.Plugins.ReefWidget)||(C.registerPlugin&&C.registerPlugin('ReefWidget')));
+  const b64=C?await new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result).split(',')[1]); fr.readAsDataURL(r.blob) }):null;
+  if(RW&&RW.saveImage){ try{ await RW.saveImage({data:b64,name:fn}); toast(L('Foto salvata nella Galleria, album ReefNova','Photo saved to the Gallery, ReefNova album'),3500); return }catch(e){} }
+  if(FS){ try{
       await FS.writeFile({path:'ReefNova/'+fn,data:b64,directory:'DOCUMENTS',recursive:true}); toast(L('Foto salvata in Documenti/ReefNova','Photo saved in Documents/ReefNova')); return }catch(e){} }
   const res=await saveFile(fn,r.blob,'image/jpeg'); if(res==='downloaded'||res==='saved') toast(L('Foto scaricata','Photo downloaded')) }
 const ED_DEF={s:100,con:100,tint:0,exp:0,ctr:0,hl:0,sh:0,sat:0,vib:0,shp:0,str:0,vig:0,rot:0,ang:0,pv:0,ph:0,crop:null,ar:0};
@@ -824,7 +839,7 @@ async function addPhotos(files,cor){
     if(npre){ try{ const c=await edApplyBlob(blob,npre.p); orig=blob; edit={o:Object.assign(JSON.parse(JSON.stringify(ED_DEF)),npre.p),e:null}; blob=c.blob; thumb=c.thumb }catch(e){} }
     else if(S.settings.autoColor){ try{ const c=await colBlob(blob,1); orig=blob; edit={o:JSON.parse(JSON.stringify(ED_DEF)),e:null}; blob=c.blob; thumb=c.thumb }catch(e){} }
     const lm=f.lastModified; const ts=(lm&&lm<=Date.now()&&lm>Date.now()-5*365*DAY)?lm:Date.now();
-    const rec={id:uid(),ts,note:'',blob,thumb}; if(cor) rec.cor=cor; if(orig&&S.settings.keepOrig){ rec.orig=orig; rec.edit=edit; rec.colorFixed=true } await putPhoto(rec); n++ }catch(e){} }
+    const rec={id:uid(),ts,note:'',blob,thumb}; if(cor&&String(cor).startsWith('a:')) rec.alb=String(cor).slice(2); else if(cor) rec.cor=cor; if(orig&&S.settings.keepOrig){ rec.orig=orig; rec.edit=edit; rec.colorFixed=true } await putPhoto(rec); n++ }catch(e){} }
   await loadPhotos(); const cx=cor&&S.livestock.find(x=>x.id===cor); toast(n?(cx?`${n} foto aggiunte a ${cx.name} (e alla galleria vasca)`:`${n} foto aggiunte`):'Foto non leggibile'); render();
 }
 function dayLabel(ts){ const si=startInfo(); if(!si) return ''; const d=Math.floor((day0(ts)-si.st)/DAY)+1; return d>=1?`giorno ${d}`:'' }
@@ -832,21 +847,27 @@ function vFoto(){
   const sel=photoSel;
   const cids=[...new Set(S.photos.filter(p=>corOf(p)).map(p=>p.cor))];
   if(phFilt.startsWith('c:')&&!cids.includes(phFilt.slice(2))) phFilt='all';
+  if(phFilt.startsWith('a:')&&!albums().some(a=>a.id===phFilt.slice(2))) phFilt='all';
+  const curAlb=phFilt.startsWith('a:')?albums().find(a=>a.id===phFilt.slice(2)):null;
   const PL=phList();
   let h=`<div class="card"><h2>Foto della vasca <span class="tag">${S.photos.length}</span></h2>
-    <div class="row"><button class="btn" id="addPhoto">📷 Aggiungi foto</button>${S.photos.length>=2?`<button class="btn sec" id="cmpBtn">${sel&&!shotPick?'Annulla confronto':'Confronta'}</button>`:''}${S.photos.length?`<button class="btn sec" id="shotBtn">${shotPick?L('Annulla','Cancel'):'📸 '+L('Scatta e confronta','Shoot and compare')}</button>`:''}</div>
+    <div class="row"><button class="btn" id="addPhoto">📷 Aggiungi foto</button>${S.photos.length?`<button class="btn sec" id="phSelBtn">${phMove?L('Annulla selezione','Cancel selection'):'☑ '+L('Seleziona','Select')}</button>`:''}${S.photos.length>=2&&!phMove?`<button class="btn sec" id="cmpBtn">${sel&&!shotPick?'Annulla confronto':'Confronta'}</button>`:''}${S.photos.length?`<button class="btn sec" id="shotBtn">${shotPick?L('Annulla','Cancel'):'📸 '+L('Scatta e confronta','Shoot and compare')}</button>`:''}</div>
+    ${phMove?`<div class="row" style="margin-top:8px;align-items:center"><span class="small" style="color:var(--acc);flex:1">${phMove.length?phMove.length+' '+L(phMove.length===1?'foto selezionata':'foto selezionate',phMove.length===1?'photo selected':'photos selected'):L('Tocca le foto da spostare','Tap the photos to move')}</span><button class="btn sm" id="phMoveGo" ${phMove.length?'':'disabled'}>📁 ${L('Sposta in…','Move to…')}</button></div>`:''}
     ${shotPick?`<div class="small" style="margin-top:8px;color:var(--acc)">${L('Tocca la foto da confrontare: comparirà in trasparenza sopra la fotocamera','Tap the photo to compare: it will appear see-through over the camera')}</div>`:sel?`<div class="small" style="margin-top:8px;color:var(--acc)">Tocca due foto da confrontare (${sel.length}/2)</div>`:''}
     <label class="small" style="display:block;margin-top:8px"><input type="checkbox" id="autoCol" ${S.settings.autoColor?'checked':''} style="width:auto;margin-right:6px">🎨 ${L('Correggi automaticamente il blu nelle foto nuove','Automatically fix the blue cast in new photos')}</label>
     ${(S.settings.edPresets||[]).length?`<div class="row" style="margin-top:6px;align-items:center"><span class="small" style="min-width:0">📚 ${L('Preset per le foto nuove','Preset for new photos')}</span><select id="newPre" style="flex:1"><option value="">${L('Nessuno','None')}</option>${S.settings.edPresets.map(p=>`<option value="${p.id}" ${S.settings.newPreset===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>`:''}
     <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="keepOrig" ${S.settings.keepOrig?'checked':''} style="width:auto;margin-right:6px">🗂 ${L('Conserva l\'originale delle foto modificate, per poter riaprire e cambiare le modifiche (occupa circa il doppio)','Keep the original of edited photos, so edits can be reopened and changed (takes about twice the space)')}</label>
     <div class="small mut" style="margin-top:6px">Le foto restano su questo telefono (ridotte a 1600 px). Per salvarle altrove usa il backup con foto in Impostazioni.</div>
-    ${cids.length?`<div class="chips" style="margin-top:10px">${[['all',L('Tutte','All')],['tank','🏝 '+L('Vasca','Tank')],...cids.map(id=>['c:'+id,'🪸 '+esc((S.livestock.find(x=>x.id===id)||{}).name||'')])].map(([k,l])=>`<button class="chip ${phFilt===k?'on':''}" data-phf="${k}">${l}</button>`).join('')}</div>`:''}</div>`;
+    ${S.photos.length?`<div class="chips" style="margin-top:10px">${[['all',L('Tutte','All')],['tank','🏝 '+L('Vasca','Tank')],...albums().map(a=>['a:'+a.id,'📁 '+esc(a.name)]),...cids.map(id=>['c:'+id,'🪸 '+esc((S.livestock.find(x=>x.id===id)||{}).name||'')])].map(([k,l])=>`<button class="chip ${phFilt===k?'on':''}" data-phf="${k}">${l}</button>`).join('')}<button class="chip" id="albNewBtn">＋ ${L('Album','Album')}</button></div>`:''}
+    ${albNew?`<div class="row" style="margin-top:8px;gap:6px"><input id="albNewIn" maxlength="40" placeholder="${L('Nome, es. Proliferazione batterica','Name, e.g. Bacterial bloom')}" style="flex:1"><button class="btn" id="albNewOk">${L('Crea','Create')}</button><button class="btn sec" id="albNewNo">✕</button></div>`:''}
+    ${curAlb?`<div class="row" style="margin-top:8px;align-items:center;gap:6px"><span class="small mut" style="flex:1">📁 ${esc(curAlb.name)} · ${PL.length} ${L('foto','photos')}</span><button class="btn sm sec" id="albRen">✏️ ${L('Rinomina','Rename')}</button><button class="btn sm sec" id="albDel">🗑 ${L('Elimina album','Delete album')}</button></div>`:''}</div>`;
+  if(S.photos.length&&!PL.length) return h+`<div class="card mut small">${curAlb?L('Album vuoto: usa ☑ Seleziona per spostarci delle foto, oppure aggiungi una foto mentre l\'album è aperto.','Empty album: use ☑ Select to move photos here, or add a photo while the album is open.'):L('Nessuna foto qui.','No photos here.')}</div>`;
   if(!S.photos.length) return h+`<div class="card mut small">Ancora nessuna foto. Scattane una oggi: tra qualche settimana sarà bello confrontarla.</div>`;
   let lastM='';
   h+=`<div class="card">`;
   const groups={}; for(const p of PL){ const m=new Date(p.ts).toLocaleDateString(LOC,{month:'long',year:'numeric'}); (groups[m]=groups[m]||[]).push(p) }
   for(const m in groups){ h+=`<h2 style="margin-top:6px">${m}</h2><div class="pgrid" style="margin-bottom:10px">`;
-    for(const p of groups[m]){ const i=sel?sel.indexOf(p.id):-1; h+=`<button class="ph ${i>=0?'sel':''}" data-ph="${p.id}"><img src="${p.thumb}" alt=""><span><em><strong>${fdate(p.ts)}</strong>${corOf(p)?' · 🪸 '+esc(corOf(p).name):''}${p.note?' · '+esc(p.note):(dayLabel(p.ts)?' · '+dayLabel(p.ts):'')}</em></span>${i>=0?`<b>${i+1}</b>`:''}</button>` }
+    for(const p of groups[m]){ const i=phMove?phMove.indexOf(p.id):sel?sel.indexOf(p.id):-1; h+=`<button class="ph ${i>=0?'sel':''}" data-ph="${p.id}"><img src="${p.thumb}" alt=""><span><em><strong>${fdate(p.ts)}</strong>${phWhere(p)?' · '+phWhere(p):''}${p.note?' · '+esc(p.note):(dayLabel(p.ts)?' · '+dayLabel(p.ts):'')}</em></span>${i>=0?`<b>${phMove?'✓':i+1}</b>`:''}</button>` }
     h+=`</div>` }
   return h+`</div>`;
 }
@@ -860,11 +881,11 @@ async function openViewer(id){
   const show=async()=>{
     ovUrls.forEach(u=>URL.revokeObjectURL(u)); ovUrls=[];
     const meta=list[idx]; const rec=await getPhoto(meta.id); const url=rec&&rec.blob?URL.createObjectURL(rec.blob):meta.thumb; if(rec&&rec.blob) ovUrls.push(url);
-    o.innerHTML=`<div class="top"><div style="flex:1"><b>${new Date(meta.ts).toLocaleDateString(LOC,{weekday:'short',day:'numeric',month:'long',year:'numeric'})}</b><div class="small" style="color:#bbb">${corOf(meta)?'🪸 '+esc(corOf(meta).name)+' · ':''}${dayLabel(meta.ts)}${dayLabel(meta.ts)?' dall\'avvio · ':''}${idx+1} di ${list.length}</div></div>
+    o.innerHTML=`<div class="top"><div style="flex:1"><b>${new Date(meta.ts).toLocaleDateString(LOC,{weekday:'short',day:'numeric',month:'long',year:'numeric'})}</b><div class="small" style="color:#bbb">${phWhere(meta)?phWhere(meta)+' · ':''}${dayLabel(meta.ts)}${dayLabel(meta.ts)?' dall\'avvio · ':''}${idx+1} di ${list.length}</div></div>
       ${isPro()?'<button class="btn sm" id="ovAI">✨ Analizza</button>':''}<button class="btn sm sec" id="ovCol" title="${L('Modifica foto','Edit photo')}">✏️</button><button class="btn sm sec" id="ovDl" title="${L('Salva sul telefono','Save to phone')}">⬇</button><button class="btn sm sec" id="ovDel">🗑</button><button class="btn sm sec" id="ovX">✕</button></div>
       <div class="stage"><img src="${url}" alt="">${idx<list.length-1?'<button class="nav" id="ovPrev" style="left:4px">‹</button>':''}${idx>0?'<button class="nav" id="ovNext" style="right:4px">›</button>':''}</div>
       <div class="row" style="margin-top:8px"><input id="ovNote" placeholder="Nota (es. nuovo corallo, alga in calo…)" value="${esc(meta.note)}" style="flex:1"><input type="date" id="ovDate" value="${toInput(meta.ts).slice(0,10)}" style="width:150px"></div>
-      ${S.livestock.some(isCoral)?`<div class="row" style="margin-top:6px;align-items:center"><span class="small" style="color:#bbb">${L('Collegata a','Linked to')}</span><select id="ovCor" style="flex:1"><option value="">🏝 ${L('Vasca','Tank')}</option>${S.livestock.filter(x=>isCoral(x)&&((x.status||'alive')==='alive'||x.id===meta.cor)).map(x=>`<option value="${x.id}" ${meta.cor===x.id?'selected':''}>🪸 ${esc(x.name)}</option>`).join('')}</select></div>`:''}`;
+      ${S.livestock.some(isCoral)||albums().length?`<div class="row" style="margin-top:6px;align-items:center"><span class="small" style="color:#bbb">${L('Si trova in','Is in')}</span><select id="ovCor" style="flex:1"><option value="">🏝 ${L('Vasca','Tank')}</option>${albums().map(a=>`<option value="a:${a.id}" ${meta.alb===a.id?'selected':''}>📁 ${esc(a.name)}</option>`).join('')}${S.livestock.filter(x=>isCoral(x)&&((x.status||'alive')==='alive'||x.id===meta.cor)).map(x=>`<option value="${x.id}" ${meta.cor===x.id?'selected':''}>🪸 ${esc(x.name)}</option>`).join('')}</select></div>`:''}`;
     const oa=document.getElementById('ovAI'); if(oa) oa.onclick=async()=>{ oa.disabled=true; const r=await getPhoto(meta.id); if(!r||!r.blob) return; const img=await blobToAiImg(r.blob,`Foto del ${fdate(meta.ts,true)}${meta.note?' · '+meta.note:''}`); closeOv(); aiAsk(`Analizza questa foto della mia vasca (${fdate(meta.ts,true)}${dayLabel(meta.ts)?', '+dayLabel(meta.ts)+' dell\'avvio':''}${meta.note?', nota: '+meta.note:''}). Cosa vedi? Ci sono alghe, cyano, dinoflagellati o problemi sui coralli? Collega quello che vedi ai miei parametri.`,img) };
     document.getElementById('ovX').onclick=ovClose;
     document.getElementById('ovCol').onclick=()=>openEditor(meta,()=>show());
@@ -877,7 +898,7 @@ async function openViewer(id){
       let ts=r.ts; if(dv){ const old=new Date(r.ts); const nd=new Date(dv+'T00:00'); nd.setHours(old.getHours(),old.getMinutes()); if(isFinite(nd)) ts=nd.getTime() }
       if(note===r.note&&ts===r.ts) return; r.note=note; r.ts=ts; await putPhoto(r); meta.note=note; meta.ts=ts; await loadPhotos(); toast('Salvato') };
     document.getElementById('ovNote').onchange=save; document.getElementById('ovDate').onchange=save;
-    const oc=document.getElementById('ovCor'); if(oc) oc.onchange=async()=>{ const r=await getPhoto(meta.id); if(!r) return; const v=oc.value||null; if(v) r.cor=v; else delete r.cor; await putPhoto(r); meta.cor=v; await loadPhotos(); toast(v?L('Collegata al corallo','Linked to coral'):L('Ora è una foto della vasca','Now a tank photo')); show() };
+    const oc=document.getElementById('ovCor'); if(oc) oc.onchange=async()=>{ const v=oc.value||''; await phMoveTo([meta.id],v); meta.cor=v&&!v.startsWith('a:')?v:null; meta.alb=v.startsWith('a:')?v.slice(2):null; toast(v.startsWith('a:')?L('Spostata nell\'album','Moved to the album'):v?L('Collegata al corallo','Linked to coral'):L('Ora è una foto della vasca','Now a tank photo')); show() };
     // zoom (pizzica, doppio tocco, rotellina) + swipe
     const stg=o.querySelector('.stage'), im=stg.querySelector('img'); stg.style.touchAction='none'; stg.style.overflow='hidden'; im.style.transformOrigin='0 0'; im.style.willChange='transform'; im.draggable=false;
     const Z={s:1,x:0,y:0}, P=new Map(); let g=null, tap=0, sw=null, base=null;
@@ -1010,7 +1031,7 @@ async function openShot(refId){
   o.classList.remove('hide'); ovOpened();
 }
 async function photosForBackup(){ const out=[]; for(const m of allPhotoMetas()){ const r=await getPhoto(m.id); if(!r||!r.blob) continue;
-  const d=await new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.readAsDataURL(r.blob) }); out.push({id:r.id,ts:r.ts,note:r.note||'',thumb:r.thumb,lv:r.lv||null,cor:r.cor||null,data:d}) } return out }
+  const d=await new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.readAsDataURL(r.blob) }); out.push({id:r.id,ts:r.ts,note:r.note||'',thumb:r.thumb,lv:r.lv||null,cor:r.cor||null,alb:r.alb||null,data:d}) } return out }
 
 
 
@@ -1453,7 +1474,7 @@ async function gdBackup(manual){
     const tok=await gdToken(), files=await gdList(tok), byName=Object.fromEntries(files.map(f=>[f.name,f]));
     if(byName['reeflog-data.json']&&!localHasData()) throw new Error(L('Questo telefono non ha ancora dati: il backup su Drive non è stato sovrascritto. Usa Ripristina.','This phone has no data yet: the Drive backup was not overwritten. Use Restore.'));
     const keys={}; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&k.startsWith('reeflog.')&&!GD_SKIP.test(k)) keys[k]=localStorage.getItem(k) }
-    const all=await ptx('readonly',st=>st.getAll())||[]; const metas=all.map(p=>({id:p.id,ts:p.ts,note:p.note||'',thumb:p.thumb,lv:p.lv||null,cor:p.cor||null,tank:p.tank||'main'}));
+    const all=await ptx('readonly',st=>st.getAll())||[]; const metas=all.map(p=>({id:p.id,ts:p.ts,note:p.note||'',thumb:p.thumb,lv:p.lv||null,cor:p.cor||null,alb:p.alb||null,tank:p.tank||'main'}));
     let up=0; for(const p of all){ const n='p_'+p.id+'.jpg'; if(byName[n]||!p.blob) continue; GD_msg=`Carico le foto (${++up})…`; if(view==='sync') render(); await gdUpload(tok,n,p.blob,'image/jpeg') }
     const keep=new Set(all.map(p=>'p_'+p.id+'.jpg')); if(all.length) for(const f of files) if(/^p_.*\.jpg$/.test(f.name)&&!keep.has(f.name)) await gdFetch(tok,`${GD_API}/files/${f.id}`,{method:'DELETE'}).catch(()=>{});
     const data=JSON.stringify({app:'reeflog',kind:'drive',v:1,ver:APP_VERSION,ts:Date.now(),keys,photos:metas});
@@ -1471,7 +1492,7 @@ async function gdRestore(){
     const j=await (await gdFetch(tok,`${GD_API}/files/${f.id}?alt=media`)).json(); if(!j||j.app!=='reeflog'||!j.keys) throw new Error('Backup su Drive non valido');
     const byName=Object.fromEntries(fs.map(x=>[x.name,x])); let n=0;
     for(const m of (j.photos||[])){ const x=byName['p_'+m.id+'.jpg']; if(!x) continue; GD_msg=`Scarico le foto (${++n}/${j.photos.length})…`; render();
-      try{ const blob=await (await gdFetch(tok,`${GD_API}/files/${x.id}?alt=media`)).blob(); await putPhoto({id:m.id,ts:m.ts,note:m.note,thumb:m.thumb,lv:m.lv,cor:m.cor||null,tank:m.tank,blob},true) }catch(e){ console.warn(e) } }
+      try{ const blob=await (await gdFetch(tok,`${GD_API}/files/${x.id}?alt=media`)).blob(); await putPhoto({id:m.id,ts:m.ts,note:m.note,thumb:m.thumb,lv:m.lv,cor:m.cor||null,alb:m.alb||null,tank:m.tank,blob},true) }catch(e){ console.warn(e) } }
     for(let i=localStorage.length-1;i>=0;i--){ const k=localStorage.key(i); if(k&&/^reeflog\.v1(\.|$)/.test(k)&&!(k in j.keys)) localStorage.removeItem(k) }
     for(const [k,v] of Object.entries(j.keys)) if(!GD_SKIP.test(k)) localStorage.setItem(k,v);
     gdSet({last:j.ts,err:'',hash:''}); snoozeBackup(); toast('Dati ripristinati'); setTimeout(()=>location.reload(),900);
@@ -2005,7 +2026,7 @@ function bindStockGear(){
 }
 
 /* ---------- Assistente AI (Pro) ---------- */
-const APP_VERSION='1.32.0';
+const APP_VERSION='1.33.0';
 // Fornitori: oggi Claude; la struttura (formato messaggi interno, aiCall) permette di aggiungerne altri
 const AI_PROVIDERS={
   anthropic:{name:'Claude (Anthropic)',model:'claude-haiku-5-5',price:[0.10,0.50]},
@@ -2018,14 +2039,15 @@ function isPro(){ return lsGet('reeflog.pro')==='1' }
 function aiCfg(){ let c={}; try{ c=JSON.parse(lsGet('reeflog.aicfg')||'{}')||{} }catch(e){} return Object.assign({provider:'anthropic',model:''},c) }
 function aiKey(){ return lsGet('reeflog.aikey')||'' }
 // accesso all'AI: codice di accesso (passa dal server ReefNova) oppure, solo per lo sviluppatore, chiave personale
-function aiCode(){ return (lsGet('reeflog.aicode')||'').trim().toUpperCase() }
+function codeNorm(c){ return String(c||'').toUpperCase().replace(/\s+/g,'').replace(/[\u2010-\u2015\u2212]/g,'-').replace(/[^A-Z0-9-]/g,'') }
+function aiCode(){ return codeNorm(lsGet('reeflog.aicode')) }
 function aiReady(){ return !!(aiKey()||aiCode()) }
 function aiProxyUrl(){ return SB_URL+'/functions/v1/ai-proxy' }
 // codice tester: lo verifica il server; se valido attiva Pro e AI su questo dispositivo
 async function proCodePing(code){ let r,j; try{ r=await fetch(aiProxyUrl(),{method:'POST',headers:{'content-type':'application/json','x-reef-code':code},body:JSON.stringify({ping:true,messages:[{role:'user',content:'ping'}],max_tokens:1})}) }catch(e){ return 'net' }
   try{ j=await r.json() }catch(e){ j=null } const t=j&&j.error&&j.error.type||'';
   if(t==='reef_code'||r.status===401) return 'bad'; if(r.ok||t==='reef_limit'||r.status===429||r.status===400) return 'ok'; return r.status>=500?'net':'ok' }
-async function proCodeActivate(raw){ const code=String(raw||'').trim().toUpperCase(); if(!code) return toast(L('Inserisci il codice','Enter the code'));
+async function proCodeActivate(raw){ const code=codeNorm(raw); if(!code) return toast(L('Inserisci il codice','Enter the code'));
   const res=await proCodePing(code); if(res==='bad') return toast(L('Codice non valido o disattivato','Invalid or disabled code'));
   if(res==='net') return toast(L('Connessione assente: riprova quando sei online','No connection: try again when online'));
   lsSet('reeflog.aicode',code); lsSet('reeflog.pro','1'); lsSet('reeflog.procode','1'); lsSet('reeflog.procheck',String(Date.now())); toast(L('Codice attivato: Pro e AI sbloccati ✓','Code activated: Pro and AI unlocked ✓'),3500); render() }
@@ -2437,7 +2459,7 @@ const GUIDE=[
  {id:'animali',i:'🐠',t:'Animali e coralli',b:`<p>In <b>Vasca → Animali e coralli</b> crei una scheda per ogni abitante, con foto, nome, specie, categoria, data di inserimento, provenienza, prezzo <b>totale</b> e quantità.</p>
   <p>Tocca una scheda per modificarla o segnarla come <b>Perso</b> o <b>Ceduto</b>: resta nello storico ma esce dal conteggio di chi è in vasca. In alto trovi il valore in vasca, la spesa totale e la spesa per categoria.</p>
   <p>${L(`Il filtro <b>🪸 Coralli</b> mostra insieme SPS, LPS e molli. Nella scheda di un corallo già salvato c'è il riquadro <b>📈 Crescita</b>: con <b>＋ Foto</b> aggiungi le foto nel tempo, ognuna con data e nota, e con <b>Confronta prima e ultima</b> vedi quanto è cresciuto. Le foto di crescita compaiono anche nella galleria della vasca. Se elimini la scheda, le foto restano come foto della vasca.`,`The <b>🪸 Corals</b> filter shows SPS, LPS and soft corals together. In a saved coral's card there is the <b>📈 Growth</b> box: with <b>＋ Photo</b> you add photos over time, each with date and note, and <b>Compare first and last</b> shows how it has grown. Growth photos also appear in the tank gallery. If you delete the card, the photos stay as tank photos.`)}</p>`},
- {id:'foto',i:'📷',t:'Foto dei progressi',b:`<p>Aggiungi le foto dal ＋ o da <b>Vasca → Foto</b>. Vengono ridotte per occupare poco spazio. Tocca una foto per vederla grande, scorri per passare alle altre, aggiungi una nota o correggi la data. Per ingrandire allarga con due dita o tocca due volte (di nuovo due tocchi per tornare intera); da ingrandita la trascini con un dito. Sul computer usa la rotellina del mouse. ${L('Con <b>✏️ Modifica foto</b> si apre l\'editor: la foto occupa quasi tutto lo schermo e le modifiche si vedono subito. In basso scegli lo strumento, sopra il parametro, e regoli con un solo cursore (lo zero è al centro; mentre trascini il valore compare sopra la foto, tocca il numero a destra per azzerarlo). Strumenti: <b>🪄 Auto</b> toglie la dominante blu (bilanciamento e livelli; <b>🎯 Punto bianco</b> per bilanciare su qualcosa di bianco illuminato dalla plafoniera, <b>✨ Ricalcola</b> torna all\'automatico, <b>⊘ Originale</b> toglie ogni modifica); <b>📚 Preset</b> salva le impostazioni attuali con un nome (es. Luci serali) e le applica in un tocco alle altre foto, senza toccare il ritaglio; <b>☀️ Luce</b> luminosità, contrasto, ombre e alte luci; <b>🎨 Colore</b> vividezza (aumenta i colori spenti senza esagerare le fluorescenze), saturazione e tinta; <b>✂️ Ritaglia</b> con formati fissi, rotazione di 90°, raddrizza e <b>prospettiva</b> verticale e orizzontale (rimette dritti i bordi della vasca se l\'hai fotografata dal basso o di lato); <b>🔍 Dettagli</b> nitidezza e struttura; <b>◎ Vignetta</b>. Un pallino sull\'icona indica gli strumenti già usati. In alto: <b>↶ ↷</b> annulla e ripeti una modifica alla volta, tieni premuto <b>👁</b> per vedere l\'originale, <b>↺</b> annulla tutto, <b>✓ Salva</b> sostituisce la foto con quella modificata, <b>✕</b> esce senza modificare. In galleria puoi attivare la correzione automatica dei colori o un <b>preset per le foto nuove</b>, e <b>🗂 Conserva l\'originale</b>: così riaprendo l\'editor ritrovi i cursori dove li avevi lasciati e puoi cambiare le modifiche senza perdere qualità (ogni foto modificata occupa circa il doppio; il backup e la sincronizzazione salvano solo la versione modificata).','<b>✏️ Edit photo</b> opens the editor: the photo fills most of the screen and changes show live. Pick the tool at the bottom, the parameter above it, and adjust with a single slider (zero is in the middle; while dragging the value appears over the photo, tap the number on the right to reset it). Tools: <b>🪄 Auto</b> removes the blue cast (balance and levels; <b>🎯 White point</b> to balance on something white lit by the aquarium light, <b>✨ Recalculate</b> goes back to automatic, <b>⊘ Original</b> removes all edits); <b>📚 Presets</b> saves the current settings with a name (e.g. Evening lights) and applies them to other photos in one tap, without touching the crop; <b>☀️ Light</b> brightness, contrast, shadows and highlights; <b>🎨 Colour</b> vibrance (boosts dull colours without overdoing fluorescence), saturation and tint; <b>✂️ Crop</b> with fixed ratios, 90° rotation, straighten and vertical and horizontal <b>perspective</b> (straightens the tank edges if you shot it from below or from the side); <b>🔍 Details</b> sharpening and structure; <b>◎ Vignette</b>. A dot on the icon marks tools already used. At the top: <b>↶ ↷</b> undo and redo one change at a time, hold <b>👁</b> to see the original, <b>↺</b> resets everything, <b>✓ Save</b> replaces the photo with the edited one, <b>✕</b> leaves without changes. In the gallery you can turn on automatic colour correction or a <b>preset for new photos</b>, and <b>🗂 Keep the original</b>: reopening the editor then brings back the sliders where you left them and you can change the edits without losing quality (each edited photo takes about twice the space; backup and sync save only the edited version).')}</p>
+ {id:'foto',i:'📷',t:'Foto dei progressi',b:`<p>Aggiungi le foto dal ＋ o da <b>Vasca → Foto</b>. Vengono ridotte per occupare poco spazio. Tocca una foto per vederla grande, scorri per passare alle altre, aggiungi una nota o correggi la data. Per ingrandire allarga con due dita o tocca due volte (di nuovo due tocchi per tornare intera); da ingrandita la trascini con un dito. Sul computer usa la rotellina del mouse. Con <b>⬇</b> la salvi nella Galleria del telefono, nell'album <b>ReefNova</b> (cartella Immagini/ReefNova).</p><p><b>Album</b>: con <b>＋ Album</b> crei un album (es. «Proliferazione batterica»); con <b>☑ Seleziona</b> tocchi una o più foto e con <b>📁 Sposta in…</b> le metti in un album, su un corallo o di nuovo in Vasca. Una foto sta in un solo posto: in «Vasca» restano quelle non spostate, «Tutte» le mostra tutte. Puoi spostare una foto anche dal visore (Si trova in). Aprendo un album, le foto nuove finiscono direttamente lì; da lì puoi anche rinominarlo o eliminarlo (le foto tornano in Vasca). ${L('Con <b>✏️ Modifica foto</b> si apre l\'editor: la foto occupa quasi tutto lo schermo e le modifiche si vedono subito. In basso scegli lo strumento, sopra il parametro, e regoli con un solo cursore (lo zero è al centro; mentre trascini il valore compare sopra la foto, tocca il numero a destra per azzerarlo). Strumenti: <b>🪄 Auto</b> toglie la dominante blu (bilanciamento e livelli; <b>🎯 Punto bianco</b> per bilanciare su qualcosa di bianco illuminato dalla plafoniera, <b>✨ Ricalcola</b> torna all\'automatico, <b>⊘ Originale</b> toglie ogni modifica); <b>📚 Preset</b> salva le impostazioni attuali con un nome (es. Luci serali) e le applica in un tocco alle altre foto, senza toccare il ritaglio; <b>☀️ Luce</b> luminosità, contrasto, ombre e alte luci; <b>🎨 Colore</b> vividezza (aumenta i colori spenti senza esagerare le fluorescenze), saturazione e tinta; <b>✂️ Ritaglia</b> con formati fissi, rotazione di 90°, raddrizza e <b>prospettiva</b> verticale e orizzontale (rimette dritti i bordi della vasca se l\'hai fotografata dal basso o di lato); <b>🔍 Dettagli</b> nitidezza e struttura; <b>◎ Vignetta</b>. Un pallino sull\'icona indica gli strumenti già usati. In alto: <b>↶ ↷</b> annulla e ripeti una modifica alla volta, tieni premuto <b>👁</b> per vedere l\'originale, <b>↺</b> annulla tutto, <b>✓ Salva</b> sostituisce la foto con quella modificata, <b>✕</b> esce senza modificare. In galleria puoi attivare la correzione automatica dei colori o un <b>preset per le foto nuove</b>, e <b>🗂 Conserva l\'originale</b>: così riaprendo l\'editor ritrovi i cursori dove li avevi lasciati e puoi cambiare le modifiche senza perdere qualità (ogni foto modificata occupa circa il doppio; il backup e la sincronizzazione salvano solo la versione modificata).','<b>✏️ Edit photo</b> opens the editor: the photo fills most of the screen and changes show live. Pick the tool at the bottom, the parameter above it, and adjust with a single slider (zero is in the middle; while dragging the value appears over the photo, tap the number on the right to reset it). Tools: <b>🪄 Auto</b> removes the blue cast (balance and levels; <b>🎯 White point</b> to balance on something white lit by the aquarium light, <b>✨ Recalculate</b> goes back to automatic, <b>⊘ Original</b> removes all edits); <b>📚 Presets</b> saves the current settings with a name (e.g. Evening lights) and applies them to other photos in one tap, without touching the crop; <b>☀️ Light</b> brightness, contrast, shadows and highlights; <b>🎨 Colour</b> vibrance (boosts dull colours without overdoing fluorescence), saturation and tint; <b>✂️ Crop</b> with fixed ratios, 90° rotation, straighten and vertical and horizontal <b>perspective</b> (straightens the tank edges if you shot it from below or from the side); <b>🔍 Details</b> sharpening and structure; <b>◎ Vignette</b>. A dot on the icon marks tools already used. At the top: <b>↶ ↷</b> undo and redo one change at a time, hold <b>👁</b> to see the original, <b>↺</b> resets everything, <b>✓ Save</b> replaces the photo with the edited one, <b>✕</b> leaves without changes. In the gallery you can turn on automatic colour correction or a <b>preset for new photos</b>, and <b>🗂 Keep the original</b>: reopening the editor then brings back the sliders where you left them and you can change the edits without losing quality (each edited photo takes about twice the space; backup and sync save only the edited version).')}</p>
   <p>${L(`Se in vasca hai dei coralli, quando aggiungi una foto l'app chiede <b>Di cosa è la foto?</b>: Vasca o uno dei coralli. La foto di un corallo è una sola ma la vedi sia nella sua scheda sia qui, con l'etichetta 🪸; se la elimini sparisce da entrambe. I filtri <b>Tutte</b>, <b>Vasca</b> e uno per corallo restringono la galleria. Aprendo una foto, <b>Collegata a</b> la sposta tra vasca e corallo.`,`If you have corals, when you add a photo the app asks <b>What is the photo of?</b>: Tank or one of the corals. A coral photo is a single photo shown both in its card and here, labelled 🪸; deleting it removes it from both. The <b>All</b>, <b>Tank</b> and per-coral filters narrow the gallery. When viewing a photo, <b>Linked to</b> moves it between tank and coral.`)}</p>
   <p><b>Prima vs ora</b> confronta la prima foto con l'ultima, <b>Confronta</b> due foto a scelta: trascina il cursore per scoprire la più recente. Con <b>✥ Allinea</b> puoi spostare, ingrandire e ruotare la foto più recente finché combacia: la foto non viene modificata, l'app ricorda solo l'allineamento.</p>${L(`<p><b>📸 Scatta e confronta</b>: scegli una foto e si apre la fotocamera con quella foto in trasparenza sopra. Spostati finché rocce e bordi combaciano, poi scatta. Si apre subito il confronto: con <b>✥ Allinea</b> sistemi la sovrapposizione, scrivi la nota se vuoi e premi <b>💾 Salva foto</b> (oppure <b>↺ Rifai</b>; se chiudi senza salvare la foto viene scartata). Con il cursore regoli la trasparenza, con <b>#</b> mostri una griglia, e tenendo premuto sull'immagine nascondi la foto vecchia. Per un confronto fedele scatta con lo stesso programma luci e alla stessa ora.</p>`,`<p><b>📸 Shoot and compare</b>: pick a photo and the camera opens with that photo see-through on top. Move until rocks and edges line up, then shoot. The comparison opens right away: use <b>✥ Align</b> to fix the overlap, add a note if you like and tap <b>💾 Save photo</b> (or <b>↺ Retake</b>; if you close without saving, the photo is discarded). The slider sets the opacity, <b>#</b> shows a grid, and pressing and holding the image hides the old photo. For a faithful comparison shoot with the same light program and at the same time of day.</p>`)}
   <p>Per confronti efficaci scatta sempre dallo stesso punto e con la stessa luce.</p>`},
@@ -2752,7 +2774,7 @@ async function push(){
       const path=`${sbUser.id}/${id}.jpg`;
       if(op==='put'){ const r=await getPhoto(id);
         if(r&&r.blob){ const up=await sb.storage.from('photos').upload(path,r.blob,{upsert:true,contentType:'image/jpeg'}); if(up.error) throw up.error;
-          const {error}=await sb.from('items').upsert({user_id:sbUser.id,coll,id,data:{id,ts:r.ts,note:r.note||'',thumb:r.thumb,lv:r.lv||null,cor:r.cor||null},deleted:false},{onConflict:'user_id,coll,id'}); if(error) throw error }
+          const {error}=await sb.from('items').upsert({user_id:sbUser.id,coll,id,data:{id,ts:r.ts,note:r.note||'',thumb:r.thumb,lv:r.lv||null,cor:r.cor||null,alb:r.alb||null},deleted:false},{onConflict:'user_id,coll,id'}); if(error) throw error }
       }else{ await sb.storage.from('photos').remove([path]);
         const {error}=await sb.from('items').upsert({user_id:sbUser.id,coll,id,data:null,deleted:true},{onConflict:'user_id,coll,id'}); if(error) throw error }
       delete Q[k]; saveQ(); updHdr(); continue;
@@ -2778,7 +2800,7 @@ async function pull(){
       if(r.coll==='photos'){
         const ex=await getPhoto(r.id);
         if(r.deleted){ if(ex){ await delPhoto(r.id,true); photosChanged=true } continue }
-        if(!ex){ const dl=await sb.storage.from('photos').download(`${sbUser.id}/${r.id}.jpg`); if(dl.error||!dl.data) continue; await putPhoto({id:r.id,ts:r.data.ts,note:r.data.note||'',thumb:r.data.thumb,lv:r.data.lv||null,cor:r.data.cor||null,blob:dl.data},true); photosChanged=true }
+        if(!ex){ const dl=await sb.storage.from('photos').download(`${sbUser.id}/${r.id}.jpg`); if(dl.error||!dl.data) continue; await putPhoto({id:r.id,ts:r.data.ts,note:r.data.note||'',thumb:r.data.thumb,lv:r.data.lv||null,cor:r.data.cor||null,alb:r.data.alb||null,blob:dl.data},true); photosChanged=true }
         else if(ex.ts!==r.data.ts||(ex.note||'')!==(r.data.note||'')){ ex.ts=r.data.ts; ex.note=r.data.note||''; await putPhoto(ex,true); photosChanged=true }
         continue;
       }
@@ -3643,7 +3665,7 @@ function parseHash(){
 function applyRoute(){
   const [v,sb]=parseHash(); const changed=(v!==view||sb!==sub);
   view=v; sub=sb; confirmKey=null; if(sb) lastSub[v]=sb;
-  if(changed){ if(!(v==='param'&&sb==='nuovo')) editTest=null; expEdit=null; feedEdit=null; if(v!=='icp') icpEdit=null; icpEl=null; doneOpen=null; editTask=null; photoSel=null; shotPick=false; phFilt='all'; stockEdit=null; gearEdit=null; gearTaskFor=null; if(v!=='vasca'){ lvEdit=null; lvPendingPhoto=null } }
+  if(changed){ if(!(v==='param'&&sb==='nuovo')) editTest=null; expEdit=null; feedEdit=null; if(v!=='icp') icpEdit=null; icpEl=null; doneOpen=null; editTask=null; photoSel=null; shotPick=false; phFilt='all'; phMove=null; albNew=false; stockEdit=null; gearEdit=null; gearTaskFor=null; if(v!=='vasca'){ lvEdit=null; lvPendingPhoto=null } }
   const tab= v==='home'||v==='homecfg'?'home': v==='param'?'param': v==='vasca'?'vasca':'menu';
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===tab));
   closeSheet(); render(); if(changed) window.scrollTo(0,0);
@@ -3802,9 +3824,18 @@ function bind(){
   const kpo=document.getElementById('keepOrig'); if(kpo) kpo.onchange=async()=>{ S.settings.keepOrig=kpo.checked; await saveSettings(); toast(kpo.checked?L('Gli originali delle foto modificate verranno conservati','Originals of edited photos will be kept'):L('Le foto modificate sostituiranno l\'originale','Edited photos will replace the original')) };
   const acl=document.getElementById('autoCol'); if(acl) acl.onchange=async()=>{ S.settings.autoColor=acl.checked; await saveSettings(); toast(acl.checked?L('Le foto nuove saranno corrette','New photos will be corrected'):L('Correzione automatica spenta','Auto correction off')) };
   app.querySelectorAll('[data-phf]').forEach(b=>b.onclick=()=>{ phFilt=b.dataset.phf; photoSel=null; shotPick=false; render() });
+  const psb=document.getElementById('phSelBtn'); if(psb) psb.onclick=()=>{ phMove=phMove?null:[]; photoSel=null; shotPick=false; render() };
+  const pmg=document.getElementById('phMoveGo'); if(pmg) pmg.onclick=()=>{ const ids=phMove.slice(); phTargetSheet(L('Sposta','Move')+' '+ids.length+' '+L('foto in…','photos to…'),async v=>{ await phMoveTo(ids,v); phMove=null; if(v&&v.startsWith('a:')) phFilt=v; render(); const a=v&&v.startsWith('a:')?albums().find(x=>x.id===v.slice(2)):null; toast(a?L('Spostate in','Moved to')+' 📁 '+a.name:v?L('Collegate al corallo','Linked to coral'):L('Spostate nella galleria Vasca','Moved to the Tank gallery')) }) };
+  const anb=document.getElementById('albNewBtn'); if(anb) anb.onclick=()=>{ albNew=!albNew; render(); setTimeout(()=>document.getElementById('albNewIn')?.focus(),50) };
+  const ano=document.getElementById('albNewNo'); if(ano) ano.onclick=()=>{ albNew=false; render() };
+  const aok=document.getElementById('albNewOk'); if(aok) aok.onclick=async()=>{ const n=(document.getElementById('albNewIn').value||'').trim(); if(!n) return; const a={id:uid(),name:n}; albums().push(a); await saveSettings(); albNew=false; phFilt='a:'+a.id; render(); toast(L('Album creato: usa ☑ Seleziona per spostarci delle foto','Album created: use ☑ Select to move photos into it'),3500) };
+  const arn=document.getElementById('albRen'); if(arn) arn.onclick=async()=>{ const a=albums().find(x=>'a:'+x.id===phFilt); if(!a) return; const n=prompt(L('Nuovo nome dell\'album','New album name'),a.name); if(n&&n.trim()){ a.name=n.trim(); await saveSettings(); render() } };
+  const adl=document.getElementById('albDel'); if(adl) adl.onclick=async()=>{ const a=albums().find(x=>'a:'+x.id===phFilt); if(!a) return; if(adl.dataset.c!=='1'){ adl.dataset.c='1'; adl.textContent=L('Confermi? Le foto tornano in Vasca','Sure? Photos go back to Tank'); adl.classList.add('danger'); return }
+    await phMoveTo(S.photos.filter(p=>p.alb===a.id).map(p=>p.id),''); S.settings.albums=albums().filter(x=>x!==a); await saveSettings(); phFilt='all'; render(); toast(L('Album eliminato, foto tornate in Vasca','Album deleted, photos back in Tank')) };
   const cb=document.getElementById('cmpBtn'); if(cb) cb.onclick=()=>{ photoSel=photoSel&&!shotPick?null:[]; shotPick=false; render() };
   const sb=document.getElementById('shotBtn'); if(sb) sb.onclick=()=>{ if(shotPick){ shotPick=false; photoSel=null } else { shotPick=true; photoSel=[] } render() };
   app.querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>{ const id=b.dataset.ph;
+    if(phMove){ const i=phMove.indexOf(id); if(i>=0) phMove.splice(i,1); else phMove.push(id); render(); return }
     if(shotPick){ shotPick=false; photoSel=null; render(); openShot(id); return }
     if(photoSel){ const i=photoSel.indexOf(id); if(i>=0) photoSel.splice(i,1); else photoSel.push(id);
       if(photoSel.length===2){ const [x,y]=photoSel; photoSel=null; render(); openCompare(x,y); return } render(); return }
@@ -3929,7 +3960,7 @@ document.getElementById('fileIn').onchange=async e=>{
   toast('Importazione in corso…');
   let n=0; const impExp=new Set((j.expenses||[]).map(e=>e&&e.id).filter(Boolean));
   for(const c of COLLS) for(const it of (j[c]||[])){ if(it&&it.id&&(['tasks','livestock','stock','gear'].includes(c)||isFinite(it.ts))){ if(S.mode==='db'){ try{ await base.collection(c).doc(String(it.id)).set(it); n++ }catch(err){ handleErr(err); return } } else { const a=S[c]; const i=a.findIndex(x=>x.id===it.id); if(i>=0)a[i]=it; else a.push(it); n++ } } }
-  let np=0; if(Array.isArray(j.photos)) for(const p of j.photos){ try{ if(!p||!p.id||!p.data) continue; const blob=await (await fetch(p.data)).blob(); await putPhoto({id:p.id,ts:p.ts,note:p.note||'',thumb:p.thumb,lv:p.lv||null,cor:p.cor||null,blob}); np++ }catch(err){} }
+  let np=0; if(Array.isArray(j.photos)) for(const p of j.photos){ try{ if(!p||!p.id||!p.data) continue; const blob=await (await fetch(p.data)).blob(); await putPhoto({id:p.id,ts:p.ts,note:p.note||'',thumb:p.thumb,lv:p.lv||null,cor:p.cor||null,alb:p.alb||null,blob}); np++ }catch(err){} }
   if(np){ await loadPhotos(); n+=np }
   S.settings=Object.assign(clone(DEF_SETTINGS),j.settings||S.settings,{welcomed:true,expDedup1:true}); await saveSettings();
   const dup=await dedupeExpenses(impExp);
